@@ -1,10 +1,14 @@
 package com.edwinseptiana.applock.ui
 
 import android.app.AppOpsManager
+import android.app.admin.DevicePolicyManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -15,6 +19,7 @@ import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.View
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -24,14 +29,15 @@ import com.edwinseptiana.applock.data.AppInfo
 import com.edwinseptiana.applock.data.AppLockPreferences
 import com.edwinseptiana.applock.data.AppLockSession
 import com.edwinseptiana.applock.databinding.ActivityMainBinding
+import com.edwinseptiana.applock.receiver.AppLockAdminReceiver
 import com.edwinseptiana.applock.service.AppLockAccessibilityService
 import com.edwinseptiana.applock.service.AppLockService
+import com.edwinseptiana.applock.service.RemoteScreenService
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /**
- * Activity utama untuk mengelola penguncian aplikasi.
- * - Mengatur PIN/Pattern
- * - Memilih aplikasi yang akan dikunci (termasuk WhatsApp, YouTube, Chrome, dll)
- * - Mengaktifkan/menonaktifkan service dan mengelola izin hemat daya
+ * Activity utama untuk mengelola penguncian aplikasi, keamanan mandiri,
+ * anti-copot pemasangan (Device Admin), dan pantauan layar orang tua.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -40,12 +46,50 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adapter: AppListAdapter
     private var allApps: List<AppInfo> = emptyList()
 
+    private var isSelfAuthenticated = false
+    private lateinit var adminComponent: ComponentName
+
+    // Launcher untuk verifikasi PIN mandiri saat membuka AppLock
+    private val selfVerifyLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            isSelfAuthenticated = true
+        } else {
+            finish()
+        }
+    }
+
+    // Launcher untuk izin perekaman layar (MediaProjection) untuk Remote Screen
+    private val mediaProjectionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK && result.data != null) {
+            startRemoteScreenService(result.resultCode, result.data!!)
+        } else {
+            binding.switchRemoteScreen.isChecked = false
+            Toast.makeText(this, "Izin perekaman layar dibatalkan", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
         preferences = AppLockPreferences(this)
+        adminComponent = ComponentName(this, AppLockAdminReceiver::class.java)
+
+        // Proteksi mandiri: Kunci aplikasi AppLock sendiri jika PIN/Pola sudah diatur
+        if (!isSelfAuthenticated && (preferences.isPinSet() || preferences.isPatternSet())) {
+            val intent = Intent(this, LockScreenActivity::class.java).apply {
+                putExtra(LockScreenActivity.EXTRA_PACKAGE_NAME, packageName)
+                putExtra(LockScreenActivity.EXTRA_IS_SELF_VERIFY, true)
+            }
+            selfVerifyLauncher.launch(intent)
+        } else {
+            isSelfAuthenticated = true
+        }
 
         setupUI()
     }
@@ -55,6 +99,8 @@ class MainActivity : AppCompatActivity() {
         updateServiceStatus()
         updatePinStatus()
         checkPermissions()
+        updateDeviceAdminStatus()
+        updateRemoteScreenStatus()
     }
 
     private fun setupUI() {
@@ -89,31 +135,8 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, SetupPinActivity::class.java))
         }
 
-        // Toggle Service
-        binding.switchService.setOnCheckedChangeListener { _, isChecked ->
-            if (isChecked) {
-                if (!preferences.isPinSet() && !preferences.isPatternSet()) {
-                    Toast.makeText(this, "Silakan atur PIN atau Pola terlebih dahulu", Toast.LENGTH_SHORT).show()
-                    binding.switchService.isChecked = false
-                    return@setOnCheckedChangeListener
-                }
-                if (!hasOverlayPermission()) {
-                    Toast.makeText(this, "Wajib mengaktifkan izin 'Tampilkan di atas aplikasi lain'", Toast.LENGTH_LONG).show()
-                    requestOverlayPermission()
-                    binding.switchService.isChecked = false
-                    return@setOnCheckedChangeListener
-                }
-                if (!hasUsageStatsPermission() && !isAccessibilityServiceEnabled()) {
-                    Toast.makeText(this, "Wajib mengaktifkan izin 'Akses Penggunaan' atau 'Layanan Aksesibilitas'", Toast.LENGTH_LONG).show()
-                    requestUsageStatsPermission()
-                    binding.switchService.isChecked = false
-                    return@setOnCheckedChangeListener
-                }
-                startAppLockService()
-            } else {
-                stopAppLockService()
-            }
-        }
+        // Setup switch service listener
+        setupSwitchServiceListener()
 
         // Tombol-tombol izin
         binding.btnGrantOverlay.setOnClickListener {
@@ -128,8 +151,86 @@ class MainActivity : AppCompatActivity() {
             requestAccessibilityPermission()
         }
 
+        // Tombol-tombol Keamanan Ekstra (Device Admin & Kunci Pengaturan)
+        binding.btnDeviceAdmin.setOnClickListener {
+            toggleDeviceAdmin()
+        }
+
+        binding.btnLockSettings.setOnClickListener {
+            lockSettingsAndPlayStore()
+        }
+
+        binding.btnSpecialAccess.setOnClickListener {
+            openSpecialAccessSettings()
+        }
+
+        // Pantauan Layar Orang Tua
+        binding.switchRemoteScreen.setOnCheckedChangeListener { _, isChecked ->
+            if (isChecked) {
+                if (RemoteScreenService.isRunning) return@setOnCheckedChangeListener
+                val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                mediaProjectionLauncher.launch(projectionManager.createScreenCaptureIntent())
+            } else {
+                if (RemoteScreenService.isRunning) {
+                    stopRemoteScreenService()
+                }
+            }
+        }
+
+        binding.btnCopyRemoteUrl.setOnClickListener {
+            val ip = RemoteScreenService.getDeviceIpAddress(this)
+            val url = "http://$ip:${RemoteScreenService.PORT}"
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("URL Pantauan Layar", url))
+            Toast.makeText(this, "Tautan berhasil disalin: $url", Toast.LENGTH_SHORT).show()
+        }
+
         // Load daftar aplikasi
         loadInstalledApps()
+    }
+
+    private fun setupSwitchServiceListener() {
+        binding.switchService.setOnCheckedChangeListener { _, isChecked ->
+            if (isChecked) {
+                if (!preferences.isPinSet() && !preferences.isPatternSet()) {
+                    Toast.makeText(this, "Silakan atur PIN atau Pola terlebih dahulu", Toast.LENGTH_SHORT).show()
+                    binding.switchService.isChecked = false
+                    return@setOnCheckedChangeListener
+                }
+                if (!hasOverlayPermission()) {
+                    binding.switchService.isChecked = false
+                    showPermissionNoticeDialog(
+                        "Izin Tampilan Diperlukan",
+                        "Untuk dapat mengunci aplikasi, aktifkan izin 'Tampilkan di atas aplikasi lain'. Klik Lanjutkan untuk membuka pengaturan."
+                    ) {
+                        requestOverlayPermission()
+                    }
+                    return@setOnCheckedChangeListener
+                }
+                if (!hasUsageStatsPermission() && !isAccessibilityServiceEnabled()) {
+                    binding.switchService.isChecked = false
+                    showPermissionNoticeDialog(
+                        "Izin Akses Diperlukan",
+                        "Aktifkan izin 'Akses Penggunaan' atau 'Layanan Aksesibilitas' agar aplikasi dapat dideteksi. Klik Lanjutkan untuk membuka pengaturan."
+                    ) {
+                        requestUsageStatsPermission()
+                    }
+                    return@setOnCheckedChangeListener
+                }
+                startAppLockService()
+            } else {
+                stopAppLockService()
+            }
+        }
+    }
+
+    private fun showPermissionNoticeDialog(title: String, message: String, onConfirm: () -> Unit) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton("Lanjutkan") { _, _ -> onConfirm() }
+            .setNegativeButton("Batal", null)
+            .show()
     }
 
     private fun filterApps(query: String) {
@@ -155,7 +256,7 @@ class MainActivity : AppCompatActivity() {
             val lockedApps = preferences.getLockedApps()
             val appsMap = mutableMapOf<String, AppInfo>()
 
-            // 1. Query semua aplikasi dengan Launcher Intent (YouTube, WhatsApp, Chrome, dsb)
+            // 1. Query semua aplikasi launcher (YouTube, WhatsApp, Chrome, dsb)
             val launcherIntent = Intent(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_LAUNCHER)
             }
@@ -187,7 +288,7 @@ class MainActivity : AppCompatActivity() {
                 } catch (_: Exception) {}
             }
 
-            // 2. Query dari getInstalledApplications (fallback tambahan agar tidak ada aplikasi yang tertinggal)
+            // 2. Tambahan fallback dari getInstalledApplications
             try {
                 val installedApps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
                 for (app in installedApps) {
@@ -225,7 +326,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateServiceStatus() {
         val isRunning = preferences.isServiceEnabled()
+        // Lepas listener sementara agar tidak memicu pemanggilan ulang setOnCheckedChangeListener
+        binding.switchService.setOnCheckedChangeListener(null)
         binding.switchService.isChecked = isRunning
+        setupSwitchServiceListener()
+
         val isAccActive = isAccessibilityServiceEnabled()
         binding.tvServiceStatus.text = when {
             isRunning && isAccActive -> "🟢 Perlindungan Aktif (Hemat Daya & Instan 0ms)"
@@ -303,6 +408,109 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+    }
+
+    private fun updateDeviceAdminStatus() {
+        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        val isActive = dpm.isAdminActive(adminComponent)
+        if (isActive) {
+            binding.btnDeviceAdmin.text = "✅ Proteksi Anti-Copot Aktif (Device Admin)"
+            binding.btnDeviceAdmin.setIconResource(R.drawable.ic_shield)
+        } else {
+            binding.btnDeviceAdmin.text = "🛡️ Aktifkan Proteksi Anti-Copot (Admin)"
+            binding.btnDeviceAdmin.setIconResource(R.drawable.ic_shield)
+        }
+    }
+
+    private fun toggleDeviceAdmin() {
+        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        val isActive = dpm.isAdminActive(adminComponent)
+        if (!isActive) {
+            val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                putExtra(
+                    DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                    "Mencegah pencopotan pemasangan (uninstall) aplikasi App Lock oleh anak."
+                )
+            }
+            startActivity(intent)
+        } else {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Nonaktifkan Proteksi Anti-Copot?")
+                .setMessage("Jika dinonaktifkan, aplikasi AppLock dapat dicopot pemasangannya (uninstalled) oleh anak.")
+                .setPositiveButton("Nonaktifkan") { _, _ ->
+                    dpm.removeActiveAdmin(adminComponent)
+                    updateDeviceAdminStatus()
+                    Toast.makeText(this, "Proteksi Anti-Copot dinonaktifkan", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Batal", null)
+                .show()
+        }
+    }
+
+    private fun lockSettingsAndPlayStore() {
+        val targetApps = listOf("com.android.settings", "com.android.vending")
+        var addedCount = 0
+        for (pkg in targetApps) {
+            if (!preferences.isAppLocked(pkg)) {
+                preferences.addLockedApp(pkg)
+                addedCount++
+            }
+        }
+        loadInstalledApps()
+        Toast.makeText(
+            this,
+            "Aplikasi Setelan (Pengaturan) & Play Store telah dikunci untuk mencegah perubahan izin!",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
+    private fun openSpecialAccessSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_SPECIAL_APP_ACCESS_SETTINGS))
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:$packageName")
+                })
+            } catch (_: Exception) {
+                Toast.makeText(this, "Buka Pengaturan HP > Akses Aplikasi Khusus", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun updateRemoteScreenStatus() {
+        val isRunning = RemoteScreenService.isRunning
+        binding.switchRemoteScreen.isChecked = isRunning
+        if (isRunning) {
+            val ip = RemoteScreenService.getDeviceIpAddress(this)
+            val url = "http://$ip:${RemoteScreenService.PORT}"
+            binding.layoutRemoteInfo.visibility = View.VISIBLE
+            binding.tvRemoteStatus.text = "🟢 Sedang Streaming di: $url"
+            binding.tvRemoteUrl.text = "Buka di browser orang tua:\n$url"
+        } else {
+            binding.layoutRemoteInfo.visibility = View.GONE
+            binding.tvRemoteStatus.text = "Pantau layar langsung dari browser HP/Laptop"
+        }
+    }
+
+    private fun startRemoteScreenService(resultCode: Int, dataIntent: Intent) {
+        val intent = Intent(this, RemoteScreenService::class.java).apply {
+            putExtra(RemoteScreenService.EXTRA_RESULT_CODE, resultCode)
+            putExtra(RemoteScreenService.EXTRA_DATA_INTENT, dataIntent)
+        }
+        startForegroundService(intent)
+        binding.switchRemoteScreen.isChecked = true
+        updateRemoteScreenStatus()
+        Toast.makeText(this, "Pantauan layar orang tua berhasil diaktifkan", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun stopRemoteScreenService() {
+        val intent = Intent(this, RemoteScreenService::class.java)
+        stopService(intent)
+        binding.switchRemoteScreen.isChecked = false
+        updateRemoteScreenStatus()
+        Toast.makeText(this, "Pantauan layar dinonaktifkan", Toast.LENGTH_SHORT).show()
     }
 
     private fun hasOverlayPermission(): Boolean {
@@ -386,7 +594,7 @@ class MainActivity : AppCompatActivity() {
         val currentTimeout = appInfo.timeoutMinutes
         val selectedIndex = minuteValues.indexOf(currentTimeout).let { if (it >= 0) it else 0 }
 
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle("Batas Waktu: ${appInfo.appName}")
             .setSingleChoiceItems(options, selectedIndex) { dialog, which ->
                 val chosenMinutes = minuteValues[which]

@@ -15,17 +15,19 @@ import com.edwinseptiana.applock.databinding.ActivityLockScreenBinding
 
 /**
  * Activity layar kunci yang ditampilkan saat pengguna mencoba membuka
- * aplikasi yang dikunci. Mendukung PIN dan Pattern lock.
+ * aplikasi yang dikunci atau membuka aplikasi AppLock sendiri.
  */
 class LockScreenActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_PACKAGE_NAME = "extra_package_name"
+        const val EXTRA_IS_SELF_VERIFY = "extra_is_self_verify"
     }
 
     private lateinit var binding: ActivityLockScreenBinding
     private lateinit var preferences: AppLockPreferences
     private var targetPackage: String = ""
+    private var isSelfVerify = false
     private var currentPin = StringBuilder()
     private val maxPinLength = 4
     private var failedAttempts = 0
@@ -39,8 +41,9 @@ class LockScreenActivity : AppCompatActivity() {
 
         preferences = AppLockPreferences(this)
         targetPackage = intent.getStringExtra(EXTRA_PACKAGE_NAME) ?: ""
+        isSelfVerify = intent.getBooleanExtra(EXTRA_IS_SELF_VERIFY, false)
 
-        if (targetPackage.isEmpty()) {
+        if (targetPackage.isEmpty() && !isSelfVerify) {
             finish()
             return
         }
@@ -59,7 +62,8 @@ class LockScreenActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         val newTarget = intent.getStringExtra(EXTRA_PACKAGE_NAME) ?: ""
-        if (newTarget.isEmpty()) {
+        isSelfVerify = intent.getBooleanExtra(EXTRA_IS_SELF_VERIFY, false)
+        if (newTarget.isEmpty() && !isSelfVerify) {
             finish()
             return
         }
@@ -71,16 +75,20 @@ class LockScreenActivity : AppCompatActivity() {
     }
 
     private fun setupUI() {
-        // Tampilkan nama aplikasi yang dikunci
-        try {
-            val pm = packageManager
-            val appInfo = pm.getApplicationInfo(targetPackage, 0)
-            val appName = pm.getApplicationLabel(appInfo).toString()
-            val appIcon = pm.getApplicationIcon(appInfo)
-            binding.tvLockedAppName.text = appName
-            binding.imgLockedApp.setImageDrawable(appIcon)
-        } catch (_: Exception) {
-            binding.tvLockedAppName.text = "Aplikasi Terkunci"
+        if (isSelfVerify) {
+            binding.tvLockedAppName.text = "Keamanan App Lock"
+            binding.imgLockedApp.setImageResource(R.drawable.ic_shield)
+        } else {
+            try {
+                val pm = packageManager
+                val appInfo = pm.getApplicationInfo(targetPackage, 0)
+                val appName = pm.getApplicationLabel(appInfo).toString()
+                val appIcon = pm.getApplicationIcon(appInfo)
+                binding.tvLockedAppName.text = appName
+                binding.imgLockedApp.setImageDrawable(appIcon)
+            } catch (_: Exception) {
+                binding.tvLockedAppName.text = "Aplikasi Terkunci"
+            }
         }
 
         if (isPatternMode) {
@@ -93,7 +101,7 @@ class LockScreenActivity : AppCompatActivity() {
     private fun setupPinMode() {
         binding.layoutPin.visibility = android.view.View.VISIBLE
         binding.layoutPattern.visibility = android.view.View.GONE
-        binding.tvPrompt.text = "Masukkan PIN untuk membuka"
+        binding.tvPrompt.text = if (isSelfVerify) "Masukkan PIN untuk membuka App Lock" else "Masukkan PIN untuk membuka"
         currentPin.clear()
         updatePinDots()
 
@@ -131,7 +139,7 @@ class LockScreenActivity : AppCompatActivity() {
     private fun setupPatternMode() {
         binding.layoutPin.visibility = android.view.View.GONE
         binding.layoutPattern.visibility = android.view.View.VISIBLE
-        binding.tvPromptPattern.text = "Gambar pola untuk membuka"
+        binding.tvPromptPattern.text = if (isSelfVerify) "Gambar pola untuk membuka App Lock" else "Gambar pola untuk membuka"
         binding.patternView.clearPattern()
 
         binding.patternView.setOnPatternCompleteListener { pattern ->
@@ -169,8 +177,14 @@ class LockScreenActivity : AppCompatActivity() {
     }
 
     private fun onUnlockSuccess() {
-        AppLockSession.unlockApp(targetPackage)
-        finish()
+        if (isSelfVerify) {
+            setResult(RESULT_OK)
+            finish()
+        } else {
+            AppLockSession.unlockApp(targetPackage)
+            setResult(RESULT_OK)
+            finish()
+        }
     }
 
     private fun onUnlockFailed() {
@@ -202,11 +216,16 @@ class LockScreenActivity : AppCompatActivity() {
     }
 
     private fun goHome() {
-        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_HOME)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        if (isSelfVerify) {
+            setResult(RESULT_CANCELED)
+            finish()
+        } else {
+            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            startActivity(homeIntent)
+            finish()
         }
-        startActivity(homeIntent)
-        finish()
     }
 }
