@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.AppLock" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorPrimaryDark">@color/primary_dark</item>
+        <item name="colorAccent">@color/accent</item>
+        <item name="android:statusBarColor">@color/primary_dark</item>
+    </style>
+
+    <style name="Theme.AppLock.Lock" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:statusBarColor">@color/lock_background</item>
+        <item name="android:navigationBarColor">@color/lock_background</item>
+        <item name="android:windowBackground">@color/lock_background</item>
+    </style>
+
+    <!-- Numpad button for dark lock screen -->
+    <style name="Widget.AppLock.NumPadButton" parent="Widget.Material3.Button.TextButton">
+        <item name="android:layout_width">72dp</item>
+        <item name="android:layout_height">72dp</item>
+        <item name="android:textSize">24sp</item>
+        <item name="android:textColor">@color/numpad_text</item>
+        <item name="backgroundTint">@color/numpad_bg</item>
+        <item name="cornerRadius">36dp</item>
+        <item name="android:insetTop">4dp</item>
+        <item name="android:insetBottom">4dp</item>
+    </style>
+
+    <!-- Numpad button for light setup screen -->
+    <style name="Widget.AppLock.NumPadButton.Light" parent="Widget.Material3.Button.TonalButton">
+        <item name="android:layout_width">72dp</item>
+        <item name="android:layout_height">72dp</item>
+        <item name="android:textSize">24sp</item>
+        <item name="android:textColor">@color/numpad_text_light</item>
+        <item name="backgroundTint">@color/numpad_bg_light</item>
+        <item name="cornerRadius">36dp</item>
+        <item name="android:insetTop">4dp</item>
+        <item name="android:insetBottom">4dp</item>
+    </style>
+
+</resources>

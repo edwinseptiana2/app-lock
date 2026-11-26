@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/lock_background">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:padding="32dp">
+
+        <!-- App icon dan nama -->
+        <ImageView
+            android:id="@+id/imgLockedApp"
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:layout_marginTop="48dp"
+            android:contentDescription="Locked app icon" />
+
+        <TextView
+            android:id="@+id/tvLockedAppName"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Aplikasi Terkunci"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:textColor="@android:color/white"
+            android:layout_marginTop="16dp" />
+
+        <!-- ===== PIN Layout ===== -->
+        <LinearLayout
+            android:id="@+id/layoutPin"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center_horizontal"
+            android:visibility="visible">
+
+            <TextView
+                android:id="@+id/tvPrompt"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Masukkan PIN untuk membuka"
+                android:textSize="14sp"
+                android:textColor="#B0BEC5"
+                android:layout_marginTop="24dp" />
+
+            <!-- PIN Dots -->
+            <LinearLayout
+                android:id="@+id/layoutPinDots"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="24dp"
+                android:gravity="center">
+
+                <View
+                    android:id="@+id/dot1"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_margin="12dp"
+                    android:background="@drawable/dot_empty" />
+
+                <View
+                    android:id="@+id/dot2"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_margin="12dp"
+                    android:background="@drawable/dot_empty" />
+
+                <View
+                    android:id="@+id/dot3"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_margin="12dp"
+                    android:background="@drawable/dot_empty" />
+
+                <View
+                    android:id="@+id/dot4"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_margin="12dp"
+                    android:background="@drawable/dot_empty" />
+            </LinearLayout>
+
+            <!-- Number Pad -->
+            <GridLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="32dp"
+                android:columnCount="3"
+                android:rowCount="4"
+                android:alignmentMode="alignBounds"
+                android:useDefaultMargins="true">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn1"
+                    style="@style/Widget.AppLock.NumPadButton"
+                    android:text="1" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn2"
+                    style="@style/Widget.AppLock.NumPadButton"
+                    android:text="2" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn3"
+                    style="@style/Widget.AppLock.NumPadButton"
+                    android:text="3" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn4"
+                    style="@style/Widget.AppLock.NumPadButton"
+                    android:text="4" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn5"
+                    style="@style/Widget.AppLock.NumPadButton"
+                    android:text="5" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn6"
+                    style="@style/Widget.AppLock.NumPadButton"
+                    android:text="6" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn7"
+                    style="@style/Widget.AppLock.NumPadButton"
+                    android:text="7" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn8"
+                    style="@style/Widget.AppLock.NumPadButton"
+                    android:text="8" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn9"
+                    style="@style/Widget.AppLock.NumPadButton"
+                    android:text="9" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnCancel"
+                    style="@style/Widget.AppLock.NumPadButton"
+                    android:text="✕"
+                    android:textColor="#F44336" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn0"
+                    style="@style/Widget.AppLock.NumPadButton"
+                    android:text="0" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnDelete"
+                    style="@style/Widget.AppLock.NumPadButton"
+                    android:text="⌫" />
+
+            </GridLayout>
+        </LinearLayout>
+
+        <!-- ===== Pattern Layout ===== -->
+        <LinearLayout
+            android:id="@+id/layoutPattern"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center_horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvPromptPattern"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Gambar pola untuk membuka"
+                android:textSize="14sp"
+                android:textColor="#B0BEC5"
+                android:layout_marginTop="24dp" />
+
+            <com.edwinseptiana.applock.ui.PatternView
+                android:id="@+id/patternView"
+                android:layout_width="280dp"
+                android:layout_height="280dp"
+                android:layout_marginTop="32dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCancelPattern"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Batal"
+                android:textColor="#B0BEC5"
+                android:layout_marginTop="16dp"
+                style="@style/Widget.Material3.Button.TextButton" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>
