@@ -6,11 +6,12 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.animation.AnimationUtils
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import com.edwinseptiana.applock.R
 import com.edwinseptiana.applock.data.AppLockPreferences
+import com.edwinseptiana.applock.data.AppLockSession
 import com.edwinseptiana.applock.databinding.ActivityLockScreenBinding
-import com.edwinseptiana.applock.service.AppLockService
 
 /**
  * Activity layar kunci yang ditampilkan saat pengguna mencoba membuka
@@ -29,9 +30,6 @@ class LockScreenActivity : AppCompatActivity() {
     private val maxPinLength = 4
     private var failedAttempts = 0
     private val maxAttempts = 5
-
-    // Pattern
-    private var patternInput = StringBuilder()
     private var isPatternMode = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,6 +45,27 @@ class LockScreenActivity : AppCompatActivity() {
             return
         }
 
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                goHome()
+            }
+        })
+
+        isPatternMode = preferences.getLockType() == "pattern"
+        setupUI()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val newTarget = intent.getStringExtra(EXTRA_PACKAGE_NAME) ?: ""
+        if (newTarget.isEmpty()) {
+            finish()
+            return
+        }
+        targetPackage = newTarget
+        currentPin.clear()
+        failedAttempts = 0
         isPatternMode = preferences.getLockType() == "pattern"
         setupUI()
     }
@@ -60,7 +79,7 @@ class LockScreenActivity : AppCompatActivity() {
             val appIcon = pm.getApplicationIcon(appInfo)
             binding.tvLockedAppName.text = appName
             binding.imgLockedApp.setImageDrawable(appIcon)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             binding.tvLockedAppName.text = "Aplikasi Terkunci"
         }
 
@@ -74,10 +93,10 @@ class LockScreenActivity : AppCompatActivity() {
     private fun setupPinMode() {
         binding.layoutPin.visibility = android.view.View.VISIBLE
         binding.layoutPattern.visibility = android.view.View.GONE
-
         binding.tvPrompt.text = "Masukkan PIN untuk membuka"
+        currentPin.clear()
+        updatePinDots()
 
-        // Setup tombol angka
         val buttons = listOf(
             binding.btn0, binding.btn1, binding.btn2, binding.btn3,
             binding.btn4, binding.btn5, binding.btn6, binding.btn7,
@@ -112,8 +131,8 @@ class LockScreenActivity : AppCompatActivity() {
     private fun setupPatternMode() {
         binding.layoutPin.visibility = android.view.View.GONE
         binding.layoutPattern.visibility = android.view.View.VISIBLE
-
         binding.tvPromptPattern.text = "Gambar pola untuk membuka"
+        binding.patternView.clearPattern()
 
         binding.patternView.setOnPatternCompleteListener { pattern ->
             if (pattern == preferences.getPattern()) {
@@ -150,7 +169,7 @@ class LockScreenActivity : AppCompatActivity() {
     }
 
     private fun onUnlockSuccess() {
-        AppLockService.unlockedApps.add(targetPackage)
+        AppLockSession.unlockApp(targetPackage)
         finish()
     }
 
@@ -159,11 +178,9 @@ class LockScreenActivity : AppCompatActivity() {
         currentPin.clear()
         updatePinDots()
 
-        // Vibrate
         val vibrator = getSystemService(Vibrator::class.java)
         vibrator?.vibrate(VibrationEffect.createOneShot(200, VibrationEffect.DEFAULT_AMPLITUDE))
 
-        // Shake animation
         val shake = AnimationUtils.loadAnimation(this, R.anim.shake)
         if (isPatternMode) {
             binding.layoutPattern.startAnimation(shake)
@@ -191,10 +208,5 @@ class LockScreenActivity : AppCompatActivity() {
         }
         startActivity(homeIntent)
         finish()
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        goHome()
     }
 }

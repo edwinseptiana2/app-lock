@@ -50,7 +50,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
-            android:visibility="gone"
+            android:visibility="visible"
             app:cardCornerRadius="12dp"
             app:cardElevation="2dp"
             app:strokeColor="@color/warning"
@@ -63,9 +63,10 @@
                 android:padding="16dp">
 
                 <TextView
+                    android:id="@+id/tvPermissionTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="⚠️ Izin Diperlukan"
+                    android:text="⚠️ Izin Penting Diperlukan"
                     android:textStyle="bold"
                     android:textSize="16sp"
                     android:textColor="@color/warning" />
@@ -73,18 +74,113 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="App Lock memerlukan izin Usage Access untuk mendeteksi aplikasi yang sedang dibuka."
+                    android:text="Agar penguncian dapat bekerja secara instan di atas aplikasi lain, aktifkan izin berikut:"
                     android:textSize="13sp"
                     android:textColor="@color/text_secondary"
-                    android:layout_marginTop="8dp" />
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="12dp" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnGrantUsageAccess"
-                    android:layout_width="wrap_content"
+                <!-- 1. Overlay Permission -->
+                <LinearLayout
+                    android:id="@+id/layoutOverlayPermission"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Berikan Izin"
-                    android:layout_marginTop="8dp"
-                    app:cornerRadius="8dp" />
+                    android:orientation="vertical"
+                    android:layout_marginBottom="10dp">
+
+                    <TextView
+                        android:id="@+id/tvOverlayStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="1. Izin Tampilkan di Atas Aplikasi (Wajib)"
+                        android:textStyle="bold"
+                        android:textSize="13sp"
+                        android:textColor="@color/text_primary" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Diperlukan untuk memunculkan layar kunci saat aplikasi dibuka."
+                        android:textSize="12sp"
+                        android:textColor="@color/text_secondary" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnGrantOverlay"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Aktifkan Izin Tampilan"
+                        android:textSize="12sp"
+                        android:layout_marginTop="4dp"
+                        app:cornerRadius="8dp" />
+                </LinearLayout>
+
+                <!-- 2. Usage Stats Permission -->
+                <LinearLayout
+                    android:id="@+id/layoutUsagePermission"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginBottom="10dp">
+
+                    <TextView
+                        android:id="@+id/tvUsageStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="2. Izin Akses Penggunaan (Wajib)"
+                        android:textStyle="bold"
+                        android:textSize="13sp"
+                        android:textColor="@color/text_primary" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Diperlukan untuk mendeteksi aplikasi apa yang sedang dibuka pengguna."
+                        android:textSize="12sp"
+                        android:textColor="@color/text_secondary" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnGrantUsageAccess"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Aktifkan Akses Penggunaan"
+                        android:textSize="12sp"
+                        android:layout_marginTop="4dp"
+                        app:cornerRadius="8dp" />
+                </LinearLayout>
+
+                <!-- 3. Accessibility Service -->
+                <LinearLayout
+                    android:id="@+id/layoutAccessibilityPermission"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tvAccessibilityStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="3. Layanan Aksesibilitas (Sangat Disarankan)"
+                        android:textStyle="bold"
+                        android:textSize="13sp"
+                        android:textColor="@color/text_primary" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Mengunci instan (0 milidetik) sebelum aplikasi sempat menampilkan layarnya."
+                        android:textSize="12sp"
+                        android:textColor="@color/text_secondary" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnGrantAccessibility"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Aktifkan Layanan Aksesibilitas"
+                        android:textSize="12sp"
+                        android:layout_marginTop="4dp"
+                        app:cornerRadius="8dp" />
+                </LinearLayout>
+
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

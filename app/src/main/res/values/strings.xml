@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">App Lock</string>
+    <string name="accessibility_service_label">App Lock Protection Service</string>
+    <string name="accessibility_service_description">Layanan ini diperlukan oleh App Lock untuk mendeteksi secara instan aplikasi terkunci yang sedang dibuka dan menampilkan layar kunci sebelum aplikasi terbuka.</string>
 </resources>

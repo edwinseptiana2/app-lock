@@ -11,54 +11,36 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.os.IBinder
-import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.edwinseptiana.applock.R
 import com.edwinseptiana.applock.data.AppLockPreferences
-import com.edwinseptiana.applock.ui.LockScreenActivity
+import com.edwinseptiana.applock.data.AppLockSession
 import com.edwinseptiana.applock.ui.MainActivity
+import com.edwinseptiana.applock.util.AppLockHelper
 import java.util.Timer
 import java.util.TimerTask
 
 /**
- * Foreground Service yang memonitor aplikasi yang sedang berjalan di foreground.
- * Jika aplikasi yang dikunci terdeteksi, akan menampilkan LockScreenActivity.
+ * Foreground Service yang memonitor aplikasi yang sedang berjalan di foreground menggunakan UsageStatsManager.
  */
 class AppLockService : Service() {
 
     companion object {
-        private const val TAG = "AppLockService"
         private const val CHANNEL_ID = "app_lock_channel"
         private const val NOTIFICATION_ID = 1001
-        private const val CHECK_INTERVAL = 500L // Cek setiap 500ms
-
-        // Package yang sudah di-unlock dalam sesi ini
-        val unlockedApps = mutableSetOf<String>()
-
-        fun clearUnlockedApp(packageName: String) {
-            unlockedApps.remove(packageName)
-        }
-
-        fun clearAllUnlocked() {
-            unlockedApps.clear()
-        }
+        private const val CHECK_INTERVAL = 200L // Cek setiap 200ms untuk respon lebih cepat
     }
 
     private var timer: Timer? = null
     private lateinit var preferences: AppLockPreferences
     private var lastForegroundApp: String = ""
-    private var isShowingLock = false
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            when (intent?.action) {
-                Intent.ACTION_SCREEN_OFF -> {
-                    // Kunci ulang semua aplikasi saat layar mati
-                    clearAllUnlocked()
-                    lastForegroundApp = ""
-                }
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                AppLockSession.lockAll()
+                lastForegroundApp = ""
             }
         }
     }
@@ -84,9 +66,7 @@ class AppLockService : Service() {
         stopMonitoring()
         try {
             unregisterReceiver(screenReceiver)
-        } catch (e: Exception) {
-            // Receiver mungkin belum teregistrasi
-        }
+        } catch (_: Exception) {}
         super.onDestroy()
     }
 
@@ -138,28 +118,29 @@ class AppLockService : Service() {
     private fun checkForegroundApp() {
         val foregroundApp = getForegroundApp() ?: return
 
-        // Jangan kunci diri sendiri
+        // Jangan kunci diri sendiri (MainActivity / LockScreenActivity)
         if (foregroundApp == packageName) return
 
-        // Jika berpindah dari app yang di-unlock ke app lain, hapus dari unlockedApps
+        // Jika beralih dari aplikasi sebelumnya ke aplikasi lain, kunci kembali aplikasi sebelumnya
         if (lastForegroundApp.isNotEmpty() && lastForegroundApp != packageName && lastForegroundApp != foregroundApp) {
-            unlockedApps.remove(lastForegroundApp)
+            AppLockSession.lockApp(lastForegroundApp)
         }
-
-        // Jika aplikasi sama dengan sebelumnya, tidak perlu cek ulang
-        if (foregroundApp == lastForegroundApp) return
 
         lastForegroundApp = foregroundApp
 
-        if (preferences.isAppLocked(foregroundApp) && !unlockedApps.contains(foregroundApp)) {
-            showLockScreen(foregroundApp)
+        if (!preferences.isServiceEnabled() || (!preferences.isPinSet() && !preferences.isPatternSet())) {
+            return
+        }
+
+        if (preferences.isAppLocked(foregroundApp) && !AppLockSession.isAppUnlocked(foregroundApp)) {
+            AppLockHelper.showLockScreen(this, foregroundApp)
         }
     }
 
     private fun getForegroundApp(): String? {
         val usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val endTime = System.currentTimeMillis()
-        val beginTime = endTime - 1000 * 10 // 10 detik terakhir
+        val beginTime = endTime - 1000 * 5 // 5 detik terakhir
 
         val usageEvents = usageStatsManager.queryEvents(beginTime, endTime)
         var lastEvent: UsageEvents.Event? = null
@@ -167,28 +148,21 @@ class AppLockService : Service() {
         while (usageEvents.hasNextEvent()) {
             val event = UsageEvents.Event()
             usageEvents.getNextEvent(event)
-            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
+            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED || event.eventType == 1) {
                 lastEvent = event
             }
         }
 
-        return lastEvent?.packageName
-    }
-
-    private fun showLockScreen(packageName: String) {
-        if (isShowingLock) return
-        isShowingLock = true
-
-        val intent = Intent(this, LockScreenActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            putExtra(LockScreenActivity.EXTRA_PACKAGE_NAME, packageName)
+        if (lastEvent != null) {
+            return lastEvent.packageName
         }
-        startActivity(intent)
 
-        // Reset flag setelah sedikit delay
-        android.os.Handler(mainLooper).postDelayed({
-            isShowingLock = false
-        }, 1000)
+        // Fallback jika queryEvents kosong pada beberapa OEM ROM
+        val stats = usageStatsManager.queryUsageStats(
+            UsageStatsManager.INTERVAL_DAILY,
+            beginTime,
+            endTime
+        )
+        return stats?.maxByOrNull { it.lastTimeUsed }?.packageName
     }
 }
