@@ -121,11 +121,25 @@ class RemoteScreenService : Service() {
             return START_NOT_STICKY
         }
 
-        startForeground(NOTIFICATION_ID, createNotification())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                createNotification(),
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, createNotification())
+        }
         isRunning = true
 
-        setupScreenCapture(resultCode, dataIntent)
-        startHttpServer()
+        try {
+            setupScreenCapture(resultCode, dataIntent)
+            startHttpServer()
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to start screen capture or HTTP server", e)
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         return START_STICKY
     }
@@ -180,6 +194,15 @@ class RemoteScreenService : Service() {
     private fun setupScreenCapture(resultCode: Int, dataIntent: Intent) {
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         mediaProjection = projectionManager.getMediaProjection(resultCode, dataIntent)
+
+        // Callback MediaProjection wajib didaftarkan pada Android 14+ sebelum createVirtualDisplay
+        mediaProjection?.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                super.onStop()
+                Log.d(TAG, "MediaProjection stopped by system")
+                stopSelf()
+            }
+        }, null)
 
         val windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val metrics = DisplayMetrics()
