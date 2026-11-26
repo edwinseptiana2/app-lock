@@ -109,4 +109,18 @@ class AppLockPreferences(context: Context) {
     }
 
     fun getDefaultTimeout(): Int = prefs.getInt(KEY_DEFAULT_TIMEOUT, 0)
+
+    // ==================== Parent Viewer ====================
+
+    fun saveParentTargetIp(ip: String) {
+        prefs.edit().putString("parent_target_ip", ip).apply()
+    }
+
+    fun getParentTargetIp(): String = prefs.getString("parent_target_ip", "") ?: ""
+
+    fun saveParentTargetPin(pin: String) {
+        prefs.edit().putString("parent_target_pin", pin).apply()
+    }
+
+    fun getParentTargetPin(): String = prefs.getString("parent_target_pin", "") ?: ""
 }

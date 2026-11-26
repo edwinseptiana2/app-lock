@@ -41,6 +41,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@style/Theme.AppLock">
 
         <activity
@@ -52,6 +53,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".ui.ParentViewerActivity"
+            android:exported="false"
+            android:label="Pantauan Layar Anak"
+            android:configChanges="orientation|screenSize"
+            android:theme="@style/Theme.AppLock" />
 
         <activity
             android:name=".ui.LockScreenActivity"

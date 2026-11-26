@@ -185,6 +185,10 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Tautan berhasil disalin: $url", Toast.LENGTH_SHORT).show()
         }
 
+        binding.btnOpenParentViewer.setOnClickListener {
+            startActivity(Intent(this, ParentViewerActivity::class.java))
+        }
+
         // Load daftar aplikasi
         loadInstalledApps()
     }

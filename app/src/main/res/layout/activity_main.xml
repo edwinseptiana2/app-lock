@@ -426,6 +426,16 @@
                         app:cornerRadius="8dp" />
                 </LinearLayout>
 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnOpenParentViewer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="📺 Buka Layar Pantau di HP Ini"
+                    android:textSize="13sp"
+                    android:layout_marginTop="10dp"
+                    app:cornerRadius="8dp"
+                    style="@style/Widget.Material3.Button.TonalButton" />
+
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
