@@ -8,10 +8,13 @@ import android.app.Service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.IBinder
+import android.provider.Settings
+import android.text.TextUtils
 import androidx.core.app.NotificationCompat
 import com.edwinseptiana.applock.R
 import com.edwinseptiana.applock.data.AppLockPreferences
@@ -22,14 +25,16 @@ import java.util.Timer
 import java.util.TimerTask
 
 /**
- * Foreground Service yang memonitor aplikasi yang sedang berjalan di foreground menggunakan UsageStatsManager.
+ * Foreground Service hemat daya yang memonitor aplikasi di foreground.
+ * Menghentikan timer saat layar mati (ACTION_SCREEN_OFF) dan membiarkan
+ * AppLockAccessibilityService menangani deteksi secara event-driven bila aktif.
  */
 class AppLockService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "app_lock_channel"
         private const val NOTIFICATION_ID = 1001
-        private const val CHECK_INTERVAL = 200L // Cek setiap 200ms untuk respon lebih cepat
+        private const val CHECK_INTERVAL = 250L // 250ms polling hanya jika accessibility belum aktif
     }
 
     private var timer: Timer? = null
@@ -38,9 +43,17 @@ class AppLockService : Service() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
-                AppLockSession.lockAll()
-                lastForegroundApp = ""
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    // Layar mati: reset sesi kunci dan hentikan timer demi hemat daya
+                    AppLockSession.lockAll()
+                    lastForegroundApp = ""
+                    stopMonitoring()
+                }
+                Intent.ACTION_USER_PRESENT, Intent.ACTION_SCREEN_ON -> {
+                    // Layar aktif kembali: jalankan monitoring hemat daya
+                    startMonitoring()
+                }
             }
         }
     }
@@ -50,7 +63,11 @@ class AppLockService : Service() {
         preferences = AppLockPreferences(this)
         createNotificationChannel()
 
-        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
         registerReceiver(screenReceiver, filter)
     }
 
@@ -76,7 +93,7 @@ class AppLockService : Service() {
             "App Lock Service",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Menjaga aplikasi tetap terkunci"
+            description = "Menjaga aplikasi tetap terlindungi"
             setShowBadge(false)
         }
         val manager = getSystemService(NotificationManager::class.java)
@@ -92,7 +109,7 @@ class AppLockService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("App Lock Aktif")
-            .setContentText("Aplikasi Anda sedang dilindungi")
+            .setContentText("Aplikasi Anda sedang dilindungi (Hemat Daya)")
             .setSmallIcon(R.drawable.ic_lock)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
@@ -100,8 +117,34 @@ class AppLockService : Service() {
             .build()
     }
 
+    private fun isAccessibilityServiceEnabled(): Boolean {
+        val expectedComponentName = ComponentName(this, AppLockAccessibilityService::class.java)
+        val enabledServicesSetting = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+
+        val colonSplitter = TextUtils.SimpleStringSplitter(':')
+        colonSplitter.setString(enabledServicesSetting)
+
+        while (colonSplitter.hasNext()) {
+            val componentNameString = colonSplitter.next()
+            val enabledComponent = ComponentName.unflattenFromString(componentNameString)
+            if (enabledComponent != null && enabledComponent == expectedComponentName) {
+                return true
+            }
+        }
+        return false
+    }
+
     private fun startMonitoring() {
         stopMonitoring()
+
+        // Jika Layanan Aksesibilitas aktif, serahkan deteksi ke Aksesibilitas (0% polling timer, sangat hemat daya)
+        if (isAccessibilityServiceEnabled()) {
+            return
+        }
+
         timer = Timer()
         timer?.scheduleAtFixedRate(object : TimerTask() {
             override fun run() {

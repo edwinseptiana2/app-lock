@@ -10,7 +10,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
+import android.text.Editable
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -28,14 +30,15 @@ import com.edwinseptiana.applock.service.AppLockService
 /**
  * Activity utama untuk mengelola penguncian aplikasi.
  * - Mengatur PIN/Pattern
- * - Memilih aplikasi yang akan dikunci
- * - Mengaktifkan/menonaktifkan service dan mengelola izin
+ * - Memilih aplikasi yang akan dikunci (termasuk WhatsApp, YouTube, Chrome, dll)
+ * - Mengaktifkan/menonaktifkan service dan mengelola izin hemat daya
  */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var preferences: AppLockPreferences
     private lateinit var adapter: AppListAdapter
+    private var allApps: List<AppInfo> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,9 +65,19 @@ class MainActivity : AppCompatActivity() {
             } else {
                 preferences.removeLockedApp(appInfo.packageName)
             }
+            allApps.find { it.packageName == appInfo.packageName }?.isLocked = isLocked
         }
         binding.recyclerViewApps.layoutManager = LinearLayoutManager(this)
         binding.recyclerViewApps.adapter = adapter
+
+        // Search text watcher
+        binding.etSearchApp.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                filterApps(s?.toString() ?: "")
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
 
         // Tombol Atur PIN
         binding.btnSetupPin.setOnClickListener {
@@ -85,8 +98,8 @@ class MainActivity : AppCompatActivity() {
                     binding.switchService.isChecked = false
                     return@setOnCheckedChangeListener
                 }
-                if (!hasUsageStatsPermission()) {
-                    Toast.makeText(this, "Wajib mengaktifkan izin 'Akses Penggunaan'", Toast.LENGTH_LONG).show()
+                if (!hasUsageStatsPermission() && !isAccessibilityServiceEnabled()) {
+                    Toast.makeText(this, "Wajib mengaktifkan izin 'Akses Penggunaan' atau 'Layanan Aksesibilitas'", Toast.LENGTH_LONG).show()
                     requestUsageStatsPermission()
                     binding.switchService.isChecked = false
                     return@setOnCheckedChangeListener
@@ -114,32 +127,89 @@ class MainActivity : AppCompatActivity() {
         loadInstalledApps()
     }
 
+    private fun filterApps(query: String) {
+        val trimmed = query.trim()
+        val filtered = if (trimmed.isEmpty()) {
+            allApps
+        } else {
+            allApps.filter {
+                it.appName.contains(trimmed, ignoreCase = true) ||
+                it.packageName.contains(trimmed, ignoreCase = true)
+            }
+        }
+        adapter.submitList(filtered)
+        binding.tvAppCount.text = "Menampilkan ${filtered.size} dari ${allApps.size} aplikasi"
+    }
+
     private fun loadInstalledApps() {
         binding.progressBar.visibility = View.VISIBLE
+        binding.tvAppCount.text = "Memuat semua aplikasi..."
 
         Thread {
             val pm = packageManager
-            val installedApps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
             val lockedApps = preferences.getLockedApps()
+            val appsMap = mutableMapOf<String, AppInfo>()
 
-            val appList = installedApps
-                .filter { app ->
-                    pm.getLaunchIntentForPackage(app.packageName) != null &&
-                            app.packageName != packageName // Jangan tampilkan diri sendiri
-                }
-                .map { app ->
-                    AppInfo(
-                        appName = pm.getApplicationLabel(app).toString(),
-                        packageName = app.packageName,
-                        icon = pm.getApplicationIcon(app),
-                        isLocked = lockedApps.contains(app.packageName)
+            // 1. Query semua aplikasi dengan Launcher Intent (YouTube, WhatsApp, Chrome, dsb)
+            val launcherIntent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+            }
+            val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(
+                    launcherIntent,
+                    PackageManager.ResolveInfoFlags.of(0L)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(launcherIntent, 0)
+            }
+
+            for (resolveInfo in resolveInfos) {
+                val pkgName = resolveInfo.activityInfo.packageName
+                if (pkgName == packageName) continue
+
+                try {
+                    val label = resolveInfo.loadLabel(pm).toString()
+                    val icon = resolveInfo.loadIcon(pm)
+                    appsMap[pkgName] = AppInfo(
+                        appName = label,
+                        packageName = pkgName,
+                        icon = icon,
+                        isLocked = lockedApps.contains(pkgName)
                     )
+                } catch (_: Exception) {}
+            }
+
+            // 2. Query dari getInstalledApplications (fallback tambahan agar tidak ada aplikasi yang tertinggal)
+            try {
+                val installedApps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
+                for (app in installedApps) {
+                    val pkgName = app.packageName
+                    if (pkgName == packageName || appsMap.containsKey(pkgName)) continue
+
+                    val launchIntent = pm.getLaunchIntentForPackage(pkgName)
+                    if (launchIntent != null) {
+                        try {
+                            val label = pm.getApplicationLabel(app).toString()
+                            val icon = pm.getApplicationIcon(app)
+                            appsMap[pkgName] = AppInfo(
+                                appName = label,
+                                packageName = pkgName,
+                                icon = icon,
+                                isLocked = lockedApps.contains(pkgName)
+                            )
+                        } catch (_: Exception) {}
+                    }
                 }
-                .sortedWith(compareByDescending<AppInfo> { it.isLocked }.thenBy { it.appName })
+            } catch (_: Exception) {}
+
+            val appList = appsMap.values
+                .sortedWith(compareByDescending<AppInfo> { it.isLocked }.thenBy { it.appName.lowercase() })
 
             runOnUiThread {
+                allApps = appList
                 binding.progressBar.visibility = View.GONE
-                adapter.submitList(appList)
+                filterApps(binding.etSearchApp.text?.toString() ?: "")
             }
         }.start()
     }
@@ -147,7 +217,12 @@ class MainActivity : AppCompatActivity() {
     private fun updateServiceStatus() {
         val isRunning = preferences.isServiceEnabled()
         binding.switchService.isChecked = isRunning
-        binding.tvServiceStatus.text = if (isRunning) "🟢 Perlindungan Aktif" else "🔴 Perlindungan Nonaktif"
+        val isAccActive = isAccessibilityServiceEnabled()
+        binding.tvServiceStatus.text = when {
+            isRunning && isAccActive -> "🟢 Perlindungan Aktif (Hemat Daya & Instan 0ms)"
+            isRunning -> "🟢 Perlindungan Aktif (Mode Standar)"
+            else -> "🔴 Perlindungan Nonaktif"
+        }
     }
 
     private fun updatePinStatus() {
@@ -182,31 +257,32 @@ class MainActivity : AppCompatActivity() {
             binding.tvUsageStatus.text = "✅ 2. Izin Akses Penggunaan (Aktif)"
             binding.btnGrantUsageAccess.visibility = View.GONE
         } else {
-            binding.tvUsageStatus.text = "❌ 2. Izin Akses Penggunaan (Wajib)"
+            binding.tvUsageStatus.text = "❌ 2. Izin Akses Penggunaan (Wajib jika tanpa Aksesibilitas)"
             binding.btnGrantUsageAccess.visibility = View.VISIBLE
         }
 
         // 3. Accessibility
         if (hasAccessibility) {
-            binding.tvAccessibilityStatus.text = "✅ 3. Layanan Aksesibilitas (Aktif - 0ms instan)"
+            binding.tvAccessibilityStatus.text = "✅ 3. Layanan Aksesibilitas (Aktif - Hemat Daya & Instan)"
             binding.btnGrantAccessibility.visibility = View.GONE
         } else {
-            binding.tvAccessibilityStatus.text = "⚠️ 3. Layanan Aksesibilitas (Disarankan untuk respon instan)"
+            binding.tvAccessibilityStatus.text = "💡 3. Layanan Aksesibilitas (Disarankan - Hemat Daya)"
             binding.btnGrantAccessibility.visibility = View.VISIBLE
         }
 
         // Card visibility
-        if (hasOverlay && hasUsage && hasAccessibility) {
-            binding.cardPermission.visibility = View.GONE
+        if (hasOverlay && (hasUsage || hasAccessibility)) {
+            if (hasAccessibility) {
+                binding.cardPermission.visibility = View.GONE
+            } else {
+                binding.cardPermission.visibility = View.VISIBLE
+                binding.tvPermissionTitle.text = "💡 Tips: Aktifkan Aksesibilitas untuk Hemat Daya"
+                binding.tvPermissionTitle.setTextColor(ContextCompat.getColor(this, R.color.primary))
+            }
         } else {
             binding.cardPermission.visibility = View.VISIBLE
-            if (hasOverlay && hasUsage) {
-                binding.tvPermissionTitle.text = "💡 Optimasi Kunci Instan (Opsional)"
-                binding.tvPermissionTitle.setTextColor(ContextCompat.getColor(this, R.color.primary))
-            } else {
-                binding.tvPermissionTitle.text = "⚠️ Izin Wajib Diperlukan"
-                binding.tvPermissionTitle.setTextColor(ContextCompat.getColor(this, R.color.warning))
-            }
+            binding.tvPermissionTitle.text = "⚠️ Izin Wajib Diperlukan"
+            binding.tvPermissionTitle.setTextColor(ContextCompat.getColor(this, R.color.warning))
         }
 
         // Notifikasi (Android 13+)
