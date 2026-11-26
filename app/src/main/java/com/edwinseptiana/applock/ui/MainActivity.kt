@@ -436,6 +436,7 @@ class MainActivity : AppCompatActivity() {
                     DevicePolicyManager.EXTRA_ADD_EXPLANATION,
                     "Mencegah pencopotan pemasangan (uninstall) aplikasi App Lock oleh anak."
                 )
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             startActivity(intent)
         } else {
@@ -471,12 +472,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun openSpecialAccessSettings() {
         try {
-            startActivity(Intent(Settings.ACTION_MANAGE_SPECIAL_APP_ACCESS_SETTINGS))
+            val intent = Intent("android.settings.MANAGE_SPECIAL_APP_ACCESS_SETTINGS").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
         } catch (_: Exception) {
             try {
-                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                     data = Uri.parse("package:$packageName")
-                })
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
             } catch (_: Exception) {
                 Toast.makeText(this, "Buka Pengaturan HP > Akses Aplikasi Khusus", Toast.LENGTH_SHORT).show()
             }
@@ -525,7 +531,9 @@ class MainActivity : AppCompatActivity() {
         val intent = Intent(
             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
             Uri.parse("package:$packageName")
-        )
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
         startActivity(intent)
     }
 
@@ -540,7 +548,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestUsageStatsPermission() {
-        startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
     }
 
     private fun isAccessibilityServiceEnabled(): Boolean {
@@ -564,7 +575,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestAccessibilityPermission() {
-        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
     }
 
     private fun startAppLockService() {

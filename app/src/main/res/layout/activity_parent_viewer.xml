@@ -83,6 +83,16 @@
                             android:textColor="#ffffff" />
                     </com.google.android.material.textfield.TextInputLayout>
 
+                    <TextView
+                        android:id="@+id/tvUseCurrentDeviceIp"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="📍 Gunakan IP perangkat ini"
+                        android:textColor="#38bdf8"
+                        android:textSize="12sp"
+                        android:padding="4dp"
+                        android:layout_marginBottom="8dp" />
+
                     <!-- Port -->
                     <com.google.android.material.textfield.TextInputLayout
                         android:layout_width="match_parent"
@@ -110,7 +120,9 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="16dp"
-                        android:hint="PIN App Lock HP Anak"
+                        android:hint="PIN App Lock (Wajib diisi)"
+                        app:helperText="Demi keamanan, PIN wajib dimasukkan setiap kali melihat layar"
+                        app:helperTextTextColor="#94a3b8"
                         app:boxCornerRadiusTopStart="10dp"
                         app:boxCornerRadiusTopEnd="10dp"
                         app:boxCornerRadiusBottomStart="10dp"

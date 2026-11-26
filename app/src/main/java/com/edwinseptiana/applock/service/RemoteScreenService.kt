@@ -27,8 +27,11 @@ import com.edwinseptiana.applock.ui.MainActivity
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.Inet4Address
+import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -51,19 +54,36 @@ class RemoteScreenService : Service() {
             private set
 
         fun getDeviceIpAddress(context: Context): String {
-            val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            val ipInt = wifiManager.connectionInfo.ipAddress
-            return if (ipInt != 0) {
-                String.format(
-                    "%d.%d.%d.%d",
-                    ipInt and 0xff,
-                    ipInt shr 8 and 0xff,
-                    ipInt shr 16 and 0xff,
-                    ipInt shr 24 and 0xff
-                )
-            } else {
-                "127.0.0.1"
-            }
+            try {
+                val interfaces = NetworkInterface.getNetworkInterfaces()
+                for (nInterface in Collections.list(interfaces)) {
+                    val addresses = nInterface.inetAddresses
+                    for (address in Collections.list(addresses)) {
+                        if (!address.isLoopbackAddress && address is Inet4Address) {
+                            val hostAddress = address.hostAddress ?: ""
+                            if (hostAddress.isNotEmpty() && !hostAddress.startsWith("127.")) {
+                                return hostAddress
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+
+            try {
+                val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                val ipInt = wifiManager.connectionInfo.ipAddress
+                if (ipInt != 0) {
+                    return String.format(
+                        "%d.%d.%d.%d",
+                        ipInt and 0xff,
+                        ipInt shr 8 and 0xff,
+                        ipInt shr 16 and 0xff,
+                        ipInt shr 24 and 0xff
+                    )
+                }
+            } catch (_: Exception) {}
+
+            return "127.0.0.1"
         }
     }
 

@@ -1,7 +1,6 @@
 package com.edwinseptiana.applock.ui
 
 import android.content.ContentValues
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
@@ -9,6 +8,8 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.view.View
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -16,10 +17,12 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import com.edwinseptiana.applock.data.AppLockPreferences
 import com.edwinseptiana.applock.databinding.ActivityParentViewerBinding
+import com.edwinseptiana.applock.service.RemoteScreenService
 import java.io.OutputStream
 
 /**
  * Activity Mode Orang Tua untuk memantau layar HP anak secara langsung (live streaming).
+ * Mengharuskan orang tua memasukkan PIN setiap kali ingin melihat layar anak.
  */
 class ParentViewerActivity : AppCompatActivity() {
 
@@ -61,17 +64,34 @@ class ParentViewerActivity : AppCompatActivity() {
 
     private fun setupInputs() {
         val savedIp = preferences.getParentTargetIp()
-        val savedPin = preferences.getParentTargetPin()
+        val deviceIp = RemoteScreenService.getDeviceIpAddress(this)
 
+        // Otomatis isikan IP address: gunakan IP yang tersimpan atau IP device saat ini
         if (savedIp.isNotEmpty()) {
             binding.etTargetIp.setText(savedIp)
+        } else if (deviceIp.isNotEmpty() && deviceIp != "127.0.0.1") {
+            binding.etTargetIp.setText(deviceIp)
         }
-        if (savedPin.isNotEmpty()) {
-            binding.etTargetPin.setText(savedPin)
+
+        if (deviceIp.isNotEmpty() && deviceIp != "127.0.0.1") {
+            binding.tvUseCurrentDeviceIp.text = "📍 Gunakan IP perangkat ini ($deviceIp)"
+            binding.tvUseCurrentDeviceIp.visibility = View.VISIBLE
+        } else {
+            binding.tvUseCurrentDeviceIp.visibility = View.GONE
         }
+
+        // Demi keamanan, PIN SELALU dikosongkan agar orang tua wajib memasukkan PIN secara manual
+        binding.etTargetPin.setText("")
     }
 
     private fun setupListeners() {
+        binding.tvUseCurrentDeviceIp.setOnClickListener {
+            val deviceIp = RemoteScreenService.getDeviceIpAddress(this)
+            if (deviceIp.isNotEmpty() && deviceIp != "127.0.0.1") {
+                binding.etTargetIp.setText(deviceIp)
+            }
+        }
+
         binding.btnConnect.setOnClickListener {
             val ip = binding.etTargetIp.text?.toString()?.trim() ?: ""
             val portStr = binding.etTargetPort.text?.toString()?.trim() ?: "8888"
@@ -83,12 +103,13 @@ class ParentViewerActivity : AppCompatActivity() {
             }
 
             if (pin.isEmpty()) {
-                binding.etTargetPin.error = "Masukkan PIN App Lock HP Anak"
+                binding.etTargetPin.error = "Wajib memasukkan PIN App Lock!"
+                Toast.makeText(this, "Silakan masukkan PIN untuk melihat layar anak", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
 
+            // Simpan alamat IP saja untuk kemudahan, jangan simpan PIN agar selalu diminta
             preferences.saveParentTargetIp(ip)
-            preferences.saveParentTargetPin(pin)
 
             connectStream(ip, portStr, pin)
         }
@@ -151,6 +172,24 @@ class ParentViewerActivity : AppCompatActivity() {
                     super.onPageFinished(view, url)
                     binding.progressStream.visibility = View.GONE
                 }
+
+                override fun onReceivedHttpError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    errorResponse: WebResourceResponse?
+                ) {
+                    super.onReceivedHttpError(view, request, errorResponse)
+                    if (errorResponse?.statusCode == 401) {
+                        runOnUiThread {
+                            disconnectStream()
+                            Toast.makeText(
+                                this@ParentViewerActivity,
+                                "❌ PIN Salah! Akses pantauan layar ditolak oleh HP Anak.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
             }
 
             loadDataWithBaseURL("http://$ip:$port", htmlContent, "text/html", "UTF-8", null)
@@ -164,6 +203,9 @@ class ParentViewerActivity : AppCompatActivity() {
         binding.webViewStream.loadUrl("about:blank")
         binding.layoutStreamView.visibility = View.GONE
         binding.scrollConnection.visibility = View.VISIBLE
+        // Kosongkan PIN kembali agar tidak tersimpan saat koneksi ditutup
+        binding.etTargetPin.setText("")
+        binding.etTargetPin.requestFocus()
         Toast.makeText(this, "Pantauan layar diputuskan", Toast.LENGTH_SHORT).show()
     }
 
@@ -194,7 +236,7 @@ class ParentViewerActivity : AppCompatActivity() {
                 }
                 Toast.makeText(this, "Tangkapan layar berhasil disimpan ke Galeri Foto", Toast.LENGTH_LONG).show()
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             Toast.makeText(this, "Gagal mengambil tangkapan layar", Toast.LENGTH_SHORT).show()
         }
     }
