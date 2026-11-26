@@ -3,26 +3,51 @@ package com.edwinseptiana.applock.data
 import java.util.Collections
 
 /**
- * Menyimpan status sesi aplikasi yang sedang di-unlock sementara.
- * Bersifat thread-safe dan dibagikan antara Foreground Service dan Accessibility Service.
+ * Menyimpan status sesi aplikasi yang sedang di-unlock sementara beserta batas waktu (timeout).
  */
 object AppLockSession {
 
-    private val unlockedApps: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+    // Map: packageName -> timestamp (milidetik) saat berhasil di-unlock
+    private val unlockTimestamps: MutableMap<String, Long> = Collections.synchronizedMap(mutableMapOf())
+
+    fun isAppUnlocked(packageName: String, timeoutMinutes: Int): Boolean {
+        val unlockTime = unlockTimestamps[packageName] ?: return false
+        if (timeoutMinutes <= 0) {
+            // 0 = sesi aktif saat ini
+            return true
+        }
+
+        val elapsedMillis = System.currentTimeMillis() - unlockTime
+        val limitMillis = timeoutMinutes * 60 * 1000L
+        if (elapsedMillis >= limitMillis) {
+            // Waktu habis (misal sudah lewat 30 menit)! Kunci ulang kembali
+            unlockTimestamps.remove(packageName)
+            return false
+        }
+        return true
+    }
 
     fun isAppUnlocked(packageName: String): Boolean {
-        return unlockedApps.contains(packageName)
+        return unlockTimestamps.containsKey(packageName)
     }
 
     fun unlockApp(packageName: String) {
-        unlockedApps.add(packageName)
+        unlockTimestamps[packageName] = System.currentTimeMillis()
     }
 
     fun lockApp(packageName: String) {
-        unlockedApps.remove(packageName)
+        unlockTimestamps.remove(packageName)
+    }
+
+    fun onAppSwitchedAway(packageName: String, timeoutMinutes: Int) {
+        // Jika timeout <= 0 (kunci saat keluar), kunci langsung.
+        // Jika timeout > 0 (misal 30 menit), biarkan tetap terbuka hingga 30 menit habis.
+        if (timeoutMinutes <= 0) {
+            unlockTimestamps.remove(packageName)
+        }
     }
 
     fun lockAll() {
-        unlockedApps.clear()
+        unlockTimestamps.clear()
     }
 }

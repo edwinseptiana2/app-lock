@@ -59,14 +59,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupUI() {
         // Setup RecyclerView
-        adapter = AppListAdapter { appInfo, isLocked ->
-            if (isLocked) {
-                preferences.addLockedApp(appInfo.packageName)
-            } else {
-                preferences.removeLockedApp(appInfo.packageName)
+        adapter = AppListAdapter(
+            onLockToggle = { appInfo, isLocked ->
+                if (isLocked) {
+                    preferences.addLockedApp(appInfo.packageName)
+                } else {
+                    preferences.removeLockedApp(appInfo.packageName)
+                }
+                allApps.find { it.packageName == appInfo.packageName }?.isLocked = isLocked
+            },
+            onTimeoutClick = { appInfo ->
+                showTimeoutDialog(appInfo)
             }
-            allApps.find { it.packageName == appInfo.packageName }?.isLocked = isLocked
-        }
+        )
         binding.recyclerViewApps.layoutManager = LinearLayoutManager(this)
         binding.recyclerViewApps.adapter = adapter
 
@@ -171,11 +176,13 @@ class MainActivity : AppCompatActivity() {
                 try {
                     val label = resolveInfo.loadLabel(pm).toString()
                     val icon = resolveInfo.loadIcon(pm)
+                    val timeout = preferences.getAppTimeout(pkgName)
                     appsMap[pkgName] = AppInfo(
                         appName = label,
                         packageName = pkgName,
                         icon = icon,
-                        isLocked = lockedApps.contains(pkgName)
+                        isLocked = lockedApps.contains(pkgName),
+                        timeoutMinutes = timeout
                     )
                 } catch (_: Exception) {}
             }
@@ -192,11 +199,13 @@ class MainActivity : AppCompatActivity() {
                         try {
                             val label = pm.getApplicationLabel(app).toString()
                             val icon = pm.getApplicationIcon(app)
+                            val timeout = preferences.getAppTimeout(pkgName)
                             appsMap[pkgName] = AppInfo(
                                 appName = label,
                                 packageName = pkgName,
                                 icon = icon,
-                                isLocked = lockedApps.contains(pkgName)
+                                isLocked = lockedApps.contains(pkgName),
+                                timeoutMinutes = timeout
                             )
                         } catch (_: Exception) {}
                     }
@@ -361,5 +370,38 @@ class MainActivity : AppCompatActivity() {
         AppLockSession.lockAll()
         updateServiceStatus()
         Toast.makeText(this, "Perlindungan dinonaktifkan", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showTimeoutDialog(appInfo: AppInfo) {
+        val options = arrayOf(
+            "⏱️ Segera (Kunci saat keluar aplikasi)",
+            "⏱️ Setiap 5 Menit",
+            "⏱️ Setiap 15 Menit",
+            "⏱️ Setiap 30 Menit",
+            "⏱️ Setiap 1 Jam (60 Menit)",
+            "⏱️ Setiap 2 Jam (120 Menit)"
+        )
+        val minuteValues = intArrayOf(0, 5, 15, 30, 60, 120)
+
+        val currentTimeout = appInfo.timeoutMinutes
+        val selectedIndex = minuteValues.indexOf(currentTimeout).let { if (it >= 0) it else 0 }
+
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Batas Waktu: ${appInfo.appName}")
+            .setSingleChoiceItems(options, selectedIndex) { dialog, which ->
+                val chosenMinutes = minuteValues[which]
+                preferences.setAppTimeout(appInfo.packageName, chosenMinutes)
+                appInfo.timeoutMinutes = chosenMinutes
+                allApps.find { it.packageName == appInfo.packageName }?.timeoutMinutes = chosenMinutes
+                filterApps(binding.etSearchApp.text?.toString() ?: "")
+                Toast.makeText(
+                    this,
+                    if (chosenMinutes == 0) "${appInfo.appName} dikunci langsung saat keluar" else "${appInfo.appName} akan terkunci setiap $chosenMinutes menit",
+                    Toast.LENGTH_SHORT
+                ).show()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
     }
 }

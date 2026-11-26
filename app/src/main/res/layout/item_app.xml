@@ -38,6 +38,19 @@
             android:textColor="@color/text_secondary"
             android:maxLines="1"
             android:ellipsize="end" />
+
+        <TextView
+            android:id="@+id/tvTimeoutBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textSize="11sp"
+            android:textColor="@color/primary"
+            android:background="@drawable/bg_timer_badge"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="2dp"
+            android:layout_marginTop="4dp"
+            android:text="⏱️ Kunci saat keluar"
+            android:visibility="gone" />
     </LinearLayout>
 
     <com.google.android.material.switchmaterial.SwitchMaterial

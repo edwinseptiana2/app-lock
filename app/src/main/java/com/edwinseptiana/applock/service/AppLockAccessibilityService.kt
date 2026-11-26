@@ -5,26 +5,42 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import com.edwinseptiana.applock.data.AppLockPreferences
 import com.edwinseptiana.applock.data.AppLockSession
 import com.edwinseptiana.applock.util.AppLockHelper
 
 /**
- * Layanan Aksesibilitas untuk mendeteksi pembukaan aplikasi secara instan (0ms latency).
- * Android memanggil onAccessibilityEvent dengan TYPE_WINDOW_STATE_CHANGED sebelum jendela
- * aplikasi digambar di layar, memungkinkan LockScreenActivity langsung tampil.
+ * Layanan Aksesibilitas hemat daya untuk mendeteksi pembukaan aplikasi secara instan
+ * dan mengunci ulang aplikasi berdasarkan batas waktu (misal: 30 menit).
  */
 class AppLockAccessibilityService : AccessibilityService() {
 
     private lateinit var preferences: AppLockPreferences
     private var lastPackage: String = ""
+    private val periodicHandler = Handler(Looper.getMainLooper())
+
+    private val periodicTimeoutChecker = object : Runnable {
+        override fun run() {
+            checkCurrentAppTimeout()
+            periodicHandler.postDelayed(this, 15000L) // Cek setiap 15 detik jika user sedang aktif di dalam app
+        }
+    }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
-                AppLockSession.lockAll()
-                lastPackage = ""
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    AppLockSession.lockAll()
+                    lastPackage = ""
+                    periodicHandler.removeCallbacks(periodicTimeoutChecker)
+                }
+                Intent.ACTION_USER_PRESENT, Intent.ACTION_SCREEN_ON -> {
+                    periodicHandler.removeCallbacks(periodicTimeoutChecker)
+                    periodicHandler.postDelayed(periodicTimeoutChecker, 15000L)
+                }
             }
         }
     }
@@ -32,11 +48,17 @@ class AppLockAccessibilityService : AccessibilityService() {
     override fun onCreate() {
         super.onCreate()
         preferences = AppLockPreferences(this)
-        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
         registerReceiver(screenReceiver, filter)
+        periodicHandler.postDelayed(periodicTimeoutChecker, 15000L)
     }
 
     override fun onDestroy() {
+        periodicHandler.removeCallbacks(periodicTimeoutChecker)
         try {
             unregisterReceiver(screenReceiver)
         } catch (_: Exception) {}
@@ -50,12 +72,13 @@ class AppLockAccessibilityService : AccessibilityService() {
 
         val packageNameStr = event.packageName?.toString() ?: return
 
-        // Abaikan diri sendiri
+        // Abaikan aplikasi AppLock sendiri
         if (packageNameStr == packageName) return
 
-        // Jika user beralih dari aplikasi sebelumnya ke aplikasi lain, kunci kembali aplikasi sebelumnya
+        // Jika user beralih dari aplikasi sebelumnya ke aplikasi lain
         if (lastPackage.isNotEmpty() && lastPackage != packageName && lastPackage != packageNameStr) {
-            AppLockSession.lockApp(lastPackage)
+            val lastTimeout = preferences.getAppTimeout(lastPackage)
+            AppLockSession.onAppSwitchedAway(lastPackage, lastTimeout)
         }
 
         lastPackage = packageNameStr
@@ -65,9 +88,24 @@ class AppLockAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Cek apakah aplikasi ini dikunci dan belum di-unlock pada sesi ini
-        if (preferences.isAppLocked(packageNameStr) && !AppLockSession.isAppUnlocked(packageNameStr)) {
-            AppLockHelper.showLockScreen(this, packageNameStr)
+        checkAndLockApp(packageNameStr)
+    }
+
+    private fun checkAndLockApp(targetPackage: String) {
+        val timeoutMinutes = preferences.getAppTimeout(targetPackage)
+        if (preferences.isAppLocked(targetPackage) && !AppLockSession.isAppUnlocked(targetPackage, timeoutMinutes)) {
+            AppLockHelper.showLockScreen(this, targetPackage)
+        }
+    }
+
+    private fun checkCurrentAppTimeout() {
+        if (lastPackage.isNotEmpty() && lastPackage != packageName) {
+            if (preferences.isServiceEnabled() && preferences.isAppLocked(lastPackage)) {
+                val timeoutMinutes = preferences.getAppTimeout(lastPackage)
+                if (timeoutMinutes > 0 && !AppLockSession.isAppUnlocked(lastPackage, timeoutMinutes)) {
+                    AppLockHelper.showLockScreen(this, lastPackage)
+                }
+            }
         }
     }
 

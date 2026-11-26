@@ -25,6 +25,8 @@ class AppLockPreferences(context: Context) {
         private const val KEY_USE_PATTERN = "use_pattern"
         private const val KEY_PATTERN = "pattern_code"
         private const val KEY_LOCK_TYPE = "lock_type" // "pin" or "pattern"
+        private const val KEY_APP_TIMEOUT_PREFIX = "app_timeout_"
+        private const val KEY_DEFAULT_TIMEOUT = "default_timeout"
     }
 
     // ==================== PIN ====================
@@ -91,4 +93,20 @@ class AppLockPreferences(context: Context) {
     }
 
     fun isServiceEnabled(): Boolean = prefs.getBoolean(KEY_SERVICE_ENABLED, false)
+
+    // ==================== App Timeout / Limits ====================
+
+    fun setAppTimeout(packageName: String, minutes: Int) {
+        prefs.edit().putInt(KEY_APP_TIMEOUT_PREFIX + packageName, minutes).apply()
+    }
+
+    fun getAppTimeout(packageName: String): Int {
+        return prefs.getInt(KEY_APP_TIMEOUT_PREFIX + packageName, getDefaultTimeout())
+    }
+
+    fun setDefaultTimeout(minutes: Int) {
+        prefs.edit().putInt(KEY_DEFAULT_TIMEOUT, minutes).apply()
+    }
+
+    fun getDefaultTimeout(): Int = prefs.getInt(KEY_DEFAULT_TIMEOUT, 0)
 }

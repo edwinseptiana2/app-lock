@@ -25,16 +25,14 @@ import java.util.Timer
 import java.util.TimerTask
 
 /**
- * Foreground Service hemat daya yang memonitor aplikasi di foreground.
- * Menghentikan timer saat layar mati (ACTION_SCREEN_OFF) dan membiarkan
- * AppLockAccessibilityService menangani deteksi secara event-driven bila aktif.
+ * Foreground Service hemat daya yang memonitor aplikasi di foreground dan batas waktu (timeout).
  */
 class AppLockService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "app_lock_channel"
         private const val NOTIFICATION_ID = 1001
-        private const val CHECK_INTERVAL = 250L // 250ms polling hanya jika accessibility belum aktif
+        private const val CHECK_INTERVAL = 300L
     }
 
     private var timer: Timer? = null
@@ -45,13 +43,11 @@ class AppLockService : Service() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
-                    // Layar mati: reset sesi kunci dan hentikan timer demi hemat daya
                     AppLockSession.lockAll()
                     lastForegroundApp = ""
                     stopMonitoring()
                 }
                 Intent.ACTION_USER_PRESENT, Intent.ACTION_SCREEN_ON -> {
-                    // Layar aktif kembali: jalankan monitoring hemat daya
                     startMonitoring()
                 }
             }
@@ -140,7 +136,6 @@ class AppLockService : Service() {
     private fun startMonitoring() {
         stopMonitoring()
 
-        // Jika Layanan Aksesibilitas aktif, serahkan deteksi ke Aksesibilitas (0% polling timer, sangat hemat daya)
         if (isAccessibilityServiceEnabled()) {
             return
         }
@@ -161,12 +156,11 @@ class AppLockService : Service() {
     private fun checkForegroundApp() {
         val foregroundApp = getForegroundApp() ?: return
 
-        // Jangan kunci diri sendiri (MainActivity / LockScreenActivity)
         if (foregroundApp == packageName) return
 
-        // Jika beralih dari aplikasi sebelumnya ke aplikasi lain, kunci kembali aplikasi sebelumnya
         if (lastForegroundApp.isNotEmpty() && lastForegroundApp != packageName && lastForegroundApp != foregroundApp) {
-            AppLockSession.lockApp(lastForegroundApp)
+            val lastTimeout = preferences.getAppTimeout(lastForegroundApp)
+            AppLockSession.onAppSwitchedAway(lastForegroundApp, lastTimeout)
         }
 
         lastForegroundApp = foregroundApp
@@ -175,7 +169,8 @@ class AppLockService : Service() {
             return
         }
 
-        if (preferences.isAppLocked(foregroundApp) && !AppLockSession.isAppUnlocked(foregroundApp)) {
+        val timeoutMinutes = preferences.getAppTimeout(foregroundApp)
+        if (preferences.isAppLocked(foregroundApp) && !AppLockSession.isAppUnlocked(foregroundApp, timeoutMinutes)) {
             AppLockHelper.showLockScreen(this, foregroundApp)
         }
     }
@@ -183,7 +178,7 @@ class AppLockService : Service() {
     private fun getForegroundApp(): String? {
         val usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val endTime = System.currentTimeMillis()
-        val beginTime = endTime - 1000 * 5 // 5 detik terakhir
+        val beginTime = endTime - 1000 * 5
 
         val usageEvents = usageStatsManager.queryEvents(beginTime, endTime)
         var lastEvent: UsageEvents.Event? = null
@@ -200,7 +195,6 @@ class AppLockService : Service() {
             return lastEvent.packageName
         }
 
-        // Fallback jika queryEvents kosong pada beberapa OEM ROM
         val stats = usageStatsManager.queryUsageStats(
             UsageStatsManager.INTERVAL_DAILY,
             beginTime,
