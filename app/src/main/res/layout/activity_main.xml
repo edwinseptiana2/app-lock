@@ -288,7 +288,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="🛡️ Keamanan & Akses Khusus"
+                    android:text="🛡️ Keamanan &amp; Akses Khusus"
                     android:textSize="16sp"
                     android:textStyle="bold"
                     android:textColor="@color/text_primary" />
@@ -318,7 +318,7 @@
                     android:id="@+id/btnLockSettings"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Kunci Otomatis Menu Setelan & Play Store"
+                    android:text="Kunci Otomatis Menu Setelan &amp; Play Store"
                     android:textSize="13sp"
                     android:layout_marginTop="4dp"
                     app:icon="@drawable/ic_lock"
