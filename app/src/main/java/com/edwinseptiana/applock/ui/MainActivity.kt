@@ -46,16 +46,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adapter: AppListAdapter
     private var allApps: List<AppInfo> = emptyList()
 
-    private var isSelfAuthenticated = false
-    private var isNavigatingToInternalActivity = false
+    private var isAuthenticating = false
     private lateinit var adminComponent: ComponentName
 
     // Launcher untuk verifikasi PIN mandiri saat membuka AppLock
     private val selfVerifyLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
+        isAuthenticating = false
         if (result.resultCode == RESULT_OK) {
-            isSelfAuthenticated = true
+            AppLockSession.setSelfUnlocked(true)
         } else {
             finish()
         }
@@ -86,29 +86,18 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Kunci aplikasi AppLock sendiri jika PIN/Pola sudah diatur dan belum diautentikasi
         checkSelfAuthentication()
     }
 
-    override fun onStop() {
-        super.onStop()
-        // Jika pengguna keluar dari AppLock (ke recent apps, home, atau beralih aplikasi),
-        // reset status autentikasi agar saat dibuka kembali dari recent apps wajib memasukkan PIN lagi.
-        if (!isNavigatingToInternalActivity) {
-            isSelfAuthenticated = false
-        }
-        isNavigatingToInternalActivity = false
-    }
-
     private fun checkSelfAuthentication() {
-        if (!isSelfAuthenticated && (preferences.isPinSet() || preferences.isPatternSet())) {
+        val hasLockConfigured = preferences.isPinSet() || preferences.isPatternSet()
+        if (hasLockConfigured && !AppLockSession.isSelfUnlocked() && !isAuthenticating) {
+            isAuthenticating = true
             val intent = Intent(this, LockScreenActivity::class.java).apply {
                 putExtra(LockScreenActivity.EXTRA_PACKAGE_NAME, packageName)
                 putExtra(LockScreenActivity.EXTRA_IS_SELF_VERIFY, true)
             }
             selfVerifyLauncher.launch(intent)
-        } else if (!preferences.isPinSet() && !preferences.isPatternSet()) {
-            isSelfAuthenticated = true
         }
     }
 
@@ -150,7 +139,6 @@ class MainActivity : AppCompatActivity() {
 
         // Tombol Atur PIN
         binding.btnSetupPin.setOnClickListener {
-            isNavigatingToInternalActivity = true
             startActivity(Intent(this, SetupPinActivity::class.java))
         }
 
@@ -205,7 +193,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.btnOpenParentViewer.setOnClickListener {
-            isNavigatingToInternalActivity = true
             startActivity(Intent(this, ParentViewerActivity::class.java))
         }
 

@@ -72,16 +72,21 @@ class AppLockAccessibilityService : AccessibilityService() {
 
         val packageNameStr = event.packageName?.toString() ?: return
 
-        // Abaikan aplikasi AppLock sendiri
-        if (packageNameStr == packageName) return
-
         // Jika user beralih dari aplikasi sebelumnya ke aplikasi lain
-        if (lastPackage.isNotEmpty() && lastPackage != packageName && lastPackage != packageNameStr) {
-            val lastTimeout = preferences.getAppTimeout(lastPackage)
-            AppLockSession.onAppSwitchedAway(lastPackage, lastTimeout)
+        if (lastPackage.isNotEmpty() && lastPackage != packageNameStr) {
+            if (lastPackage == packageName) {
+                // User beralih keluar dari AppLock (misal ke launcher/recent apps/aplikasi lain)
+                AppLockSession.setSelfUnlocked(false)
+            } else {
+                val lastTimeout = preferences.getAppTimeout(lastPackage)
+                AppLockSession.onAppSwitchedAway(lastPackage, lastTimeout)
+            }
         }
 
         lastPackage = packageNameStr
+
+        // Abaikan pengecekan lock screen untuk aplikasi AppLock sendiri (dikelola oleh MainActivity & selfVerifyLauncher)
+        if (packageNameStr == packageName) return
 
         // Jika proteksi tidak aktif atau PIN/pola belum diatur, abaikan
         if (!preferences.isServiceEnabled() || (!preferences.isPinSet() && !preferences.isPatternSet())) {

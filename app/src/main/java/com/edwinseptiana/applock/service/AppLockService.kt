@@ -156,14 +156,18 @@ class AppLockService : Service() {
     private fun checkForegroundApp() {
         val foregroundApp = getForegroundApp() ?: return
 
-        if (foregroundApp == packageName) return
-
-        if (lastForegroundApp.isNotEmpty() && lastForegroundApp != packageName && lastForegroundApp != foregroundApp) {
-            val lastTimeout = preferences.getAppTimeout(lastForegroundApp)
-            AppLockSession.onAppSwitchedAway(lastForegroundApp, lastTimeout)
+        if (lastForegroundApp.isNotEmpty() && lastForegroundApp != foregroundApp) {
+            if (lastForegroundApp == packageName) {
+                AppLockSession.setSelfUnlocked(false)
+            } else {
+                val lastTimeout = preferences.getAppTimeout(lastForegroundApp)
+                AppLockSession.onAppSwitchedAway(lastForegroundApp, lastTimeout)
+            }
         }
 
         lastForegroundApp = foregroundApp
+
+        if (foregroundApp == packageName) return
 
         if (!preferences.isServiceEnabled() || (!preferences.isPinSet() && !preferences.isPatternSet())) {
             return

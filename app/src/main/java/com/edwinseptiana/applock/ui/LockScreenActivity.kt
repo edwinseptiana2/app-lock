@@ -178,6 +178,7 @@ class LockScreenActivity : AppCompatActivity() {
 
     private fun onUnlockSuccess() {
         if (isSelfVerify) {
+            AppLockSession.setSelfUnlocked(true)
             setResult(RESULT_OK)
             finish()
         } else {

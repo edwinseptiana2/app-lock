@@ -47,7 +47,18 @@ object AppLockSession {
         }
     }
 
+    // Status autentikasi mandiri AppLock (ketika user membuka aplikasi AppLock)
+    @Volatile
+    private var isAppLockSelfUnlocked: Boolean = false
+
+    fun isSelfUnlocked(): Boolean = isAppLockSelfUnlocked
+
+    fun setSelfUnlocked(unlocked: Boolean) {
+        isAppLockSelfUnlocked = unlocked
+    }
+
     fun lockAll() {
         unlockTimestamps.clear()
+        isAppLockSelfUnlocked = false
     }
 }
