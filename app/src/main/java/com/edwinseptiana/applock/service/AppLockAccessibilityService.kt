@@ -9,24 +9,37 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
 import com.edwinseptiana.applock.data.AppLockPreferences
 import com.edwinseptiana.applock.data.AppLockSession
 import com.edwinseptiana.applock.util.AppLockHelper
 
 /**
- * Layanan Aksesibilitas hemat daya untuk mendeteksi pembukaan aplikasi secara instan
- * dan mengunci ulang aplikasi berdasarkan batas waktu (misal: 30 menit).
+ * Layanan Aksesibilitas hemat daya untuk mendeteksi pembukaan aplikasi secara instan,
+ * mencegah pencopotan pemasangan (Anti-Uninstall), dan mengunci ulang aplikasi.
  */
 class AppLockAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "AppLockAccessibility"
+
         private val SYSTEM_PACKAGES = setOf(
             "com.android.systemui",
             "android",
             "com.google.android.inputmethod.latin",
             "com.touchtype.swiftkey",
             "com.samsung.android.honeyboard"
+        )
+
+        private val PACKAGE_INSTALLERS = setOf(
+            "com.google.android.packageinstaller",
+            "com.android.packageinstaller",
+            "com.samsung.android.packageinstaller",
+            "com.miui.packageinstaller",
+            "com.coloros.packageinstaller",
+            "com.oppo.packageinstaller",
+            "com.vivo.packageinstaller"
         )
     }
 
@@ -97,6 +110,16 @@ class AppLockAccessibilityService : AccessibilityService() {
 
         if (packageNameStr.isNullOrEmpty()) return
 
+        // 1. CEK UPAYA PENGHAPUSAN / PENCIPOTAN APPLOCK (ANTI-UNINSTALL)
+        val isInstaller = PACKAGE_INSTALLERS.contains(packageNameStr) || packageNameStr.contains("packageinstaller")
+        val isSettings = packageNameStr == "com.android.settings"
+
+        if (isInstaller || isSettings) {
+            if (checkAndBlockUninstallAttempt(packageNameStr)) {
+                return
+            }
+        }
+
         // Abaikan paket sistem (SystemUI, Keyboard, Android Framework) agar tidak mengacaukan sesi
         if (SYSTEM_PACKAGES.contains(packageNameStr) || packageNameStr.contains("inputmethod")) {
             return
@@ -119,6 +142,69 @@ class AppLockAccessibilityService : AccessibilityService() {
         if (packageNameStr == packageName) return
 
         checkAndLockApp(packageNameStr)
+    }
+
+    /**
+     * Memeriksa apakah jendela saat ini merupakan dialog pencopotan (uninstall) AppLock
+     * atau percobaan menonaktifkan Device Admin. Jika ya, langsung batalkan ke HOME dan kunci layar!
+     */
+    private fun checkAndBlockUninstallAttempt(pkgName: String): Boolean {
+        val root = try {
+            rootInActiveWindow
+        } catch (_: Exception) {
+            null
+        } ?: return false
+
+        val texts = mutableListOf<String>()
+        collectNodeTexts(root, texts)
+        val content = texts.joinToString(" ").lowercase()
+
+        val targetsAppLock = content.contains("applock") ||
+                content.contains("app lock") ||
+                content.contains(packageName.lowercase())
+
+        val isUninstallAction = content.contains("uninstall") ||
+                content.contains("copot") ||
+                content.contains("hapus instalasi") ||
+                content.contains("hapus pemasangan") ||
+                content.contains("deactivate") ||
+                content.contains("nonaktifkan")
+
+        // Jika ada dialog konfirmasi pencopotan pemasangan AppLock
+        if (targetsAppLock && isUninstallAction) {
+            Log.w(TAG, "Upaya pencopotan AppLock terdeteksi! Membatalkan ke layar utama.")
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            AppLockHelper.showLockScreen(this, packageName)
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(
+                    this,
+                    "🛡️ Proteksi Anti-Copot Aktif: Aplikasi AppLock dilindungi dari pencopotan pemasangan!",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            return true
+        }
+
+        // Jika user mencoba mematikan Pengelola Perangkat (Device Admin) AppLock di pengaturan
+        if (pkgName == "com.android.settings" &&
+            (content.contains("device admin") || content.contains("pengelola perangkat") || content.contains("admin perangkat")) &&
+            targetsAppLock) {
+            Log.w(TAG, "Upaya penonaktifan Device Admin AppLock terdeteksi!")
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            AppLockHelper.showLockScreen(this, packageName)
+            return true
+        }
+
+        return false
+    }
+
+    private fun collectNodeTexts(node: AccessibilityNodeInfo?, list: MutableList<String>) {
+        if (node == null || list.size > 80) return
+        node.text?.let { list.add(it.toString()) }
+        node.contentDescription?.let { list.add(it.toString()) }
+        for (i in 0 until node.childCount) {
+            collectNodeTexts(node.getChild(i), list)
+        }
     }
 
     private fun checkAndLockApp(targetPackage: String) {

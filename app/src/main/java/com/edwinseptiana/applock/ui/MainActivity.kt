@@ -49,6 +49,32 @@ class MainActivity : AppCompatActivity() {
     private var isAuthenticating = false
     private lateinit var adminComponent: ComponentName
 
+    private val ANTI_UNINSTALL_PACKAGES = listOf(
+        "com.android.settings",
+        "com.android.vending",
+        "com.google.android.packageinstaller",
+        "com.android.packageinstaller",
+        "com.samsung.android.packageinstaller",
+        "com.miui.packageinstaller",
+        "com.coloros.packageinstaller",
+        "com.oppo.packageinstaller",
+        "com.vivo.packageinstaller"
+    )
+
+    // Launcher untuk verifikasi PIN sebelum menonaktifkan Device Admin
+    private val adminDeactivateLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+            dpm.removeActiveAdmin(adminComponent)
+            updateDeviceAdminStatus()
+            Toast.makeText(this, "Proteksi Anti-Copot dinonaktifkan", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(this, "Verifikasi PIN gagal/dibatalkan. Proteksi tetap aktif.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     // Launcher untuk verifikasi PIN mandiri saat membuka AppLock
     private val selfVerifyLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -507,6 +533,9 @@ class MainActivity : AppCompatActivity() {
                     "Klik 'Lanjutkan' lalu tekan tombol 'Aktifkan aplikasi admin perangkat ini' di layar setelan HP."
                 )
                 .setPositiveButton("Lanjutkan") { _, _ ->
+                    for (pkg in ANTI_UNINSTALL_PACKAGES) {
+                        preferences.addLockedApp(pkg)
+                    }
                     try {
                         val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
                             putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
@@ -526,11 +555,13 @@ class MainActivity : AppCompatActivity() {
         } else {
             MaterialAlertDialogBuilder(this)
                 .setTitle("Nonaktifkan Proteksi Anti-Copot?")
-                .setMessage("Jika dinonaktifkan, aplikasi AppLock dapat dicopot pemasangannya (uninstalled) oleh anak tanpa perlindungan.")
-                .setPositiveButton("Nonaktifkan") { _, _ ->
-                    dpm.removeActiveAdmin(adminComponent)
-                    updateDeviceAdminStatus()
-                    Toast.makeText(this, "Proteksi Anti-Copot dinonaktifkan", Toast.LENGTH_SHORT).show()
+                .setMessage("Jika dinonaktifkan, aplikasi AppLock dapat dicopot pemasangannya (uninstalled) oleh anak tanpa perlindungan.\n\nMasukkan PIN untuk melanjutkan.")
+                .setPositiveButton("Lanjut dengan PIN") { _, _ ->
+                    val intent = Intent(this, LockScreenActivity::class.java).apply {
+                        putExtra(LockScreenActivity.EXTRA_PACKAGE_NAME, packageName)
+                        putExtra(LockScreenActivity.EXTRA_IS_SELF_VERIFY, true)
+                    }
+                    adminDeactivateLauncher.launch(intent)
                 }
                 .setNegativeButton("Batal", null)
                 .show()
@@ -538,9 +569,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun lockSettingsAndPlayStore() {
-        val targetApps = listOf("com.android.settings", "com.android.vending")
         var addedCount = 0
-        for (pkg in targetApps) {
+        for (pkg in ANTI_UNINSTALL_PACKAGES) {
             if (!preferences.isAppLocked(pkg)) {
                 preferences.addLockedApp(pkg)
                 addedCount++
@@ -550,7 +580,7 @@ class MainActivity : AppCompatActivity() {
         updateDeviceAdminStatus()
         Toast.makeText(
             this,
-            "Aplikasi Setelan (Pengaturan) & Play Store telah dikunci! Anak tidak bisa mematikan izin atau menghapus data aplikasi.",
+            "🛡️ Setelan, Play Store & Pemasang Paket berhasil dikunci! Aplikasi aman dari pencopotan pemasangan.",
             Toast.LENGTH_LONG
         ).show()
     }
