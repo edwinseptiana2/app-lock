@@ -108,6 +108,8 @@ class MainActivity : AppCompatActivity() {
         checkPermissions()
         updateDeviceAdminStatus()
         updateRemoteScreenStatus()
+        updateIntruderGalleryUI()
+        updateSecurityQuestionStatus()
     }
 
     private fun setupUI() {
@@ -195,6 +197,44 @@ class MainActivity : AppCompatActivity() {
         binding.btnOpenParentViewer.setOnClickListener {
             startActivity(Intent(this, ParentViewerActivity::class.java))
         }
+
+        // Setup Biometrik Toggle
+        val biometricManager = androidx.biometric.BiometricManager.from(this)
+        val canAuth = biometricManager.canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK)
+        if (canAuth == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) {
+            binding.switchBiometric.visibility = View.VISIBLE
+            binding.switchBiometric.isChecked = preferences.isBiometricEnabled()
+            binding.switchBiometric.setOnCheckedChangeListener { _, isChecked ->
+                preferences.setBiometricEnabled(isChecked)
+                Toast.makeText(this, if (isChecked) "Buka dengan sidik jari diaktifkan" else "Sidik jari dinonaktifkan", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            binding.switchBiometric.visibility = View.GONE
+        }
+
+        // Setup Kamera Penyusup (Intruder Selfie)
+        binding.switchIntruderSelfie.isChecked = preferences.isIntruderSelfieEnabled()
+        binding.switchIntruderSelfie.setOnCheckedChangeListener { _, isChecked ->
+            if (isChecked) {
+                if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(android.Manifest.permission.CAMERA), 1002)
+                }
+            }
+            preferences.setIntruderSelfieEnabled(isChecked)
+            updateIntruderGalleryUI()
+        }
+
+        binding.btnViewIntruders.setOnClickListener {
+            startActivity(Intent(this, IntruderGalleryActivity::class.java))
+        }
+
+        // Setup Pertanyaan Keamanan
+        binding.btnSecurityQuestion.setOnClickListener {
+            showSecurityQuestionSetupDialog()
+        }
+
+        updateIntruderGalleryUI()
+        updateSecurityQuestionStatus()
 
         // Load daftar aplikasi
         loadInstalledApps()
@@ -659,6 +699,55 @@ class MainActivity : AppCompatActivity() {
         AppLockSession.lockAll()
         updateServiceStatus()
         Toast.makeText(this, "Perlindungan dinonaktifkan", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun updateIntruderGalleryUI() {
+        val isEnabled = preferences.isIntruderSelfieEnabled()
+        if (isEnabled) {
+            binding.layoutIntruderGallery.visibility = View.VISIBLE
+            val photos = com.edwinseptiana.applock.util.IntruderCaptureHelper.getIntruderPhotos(this)
+            binding.tvIntruderCount.text = "Foto penyusup tersimpan: ${photos.size}"
+        } else {
+            binding.layoutIntruderGallery.visibility = View.GONE
+        }
+    }
+
+    private fun updateSecurityQuestionStatus() {
+        if (preferences.isSecurityQuestionSet()) {
+            binding.btnSecurityQuestion.text = "✅ Pertanyaan Keamanan Terpasang (Ubah)"
+            binding.btnSecurityQuestion.setStrokeColorResource(R.color.success)
+        } else {
+            binding.btnSecurityQuestion.text = "❓ Atur Pertanyaan Keamanan (Lupa PIN)"
+            binding.btnSecurityQuestion.setStrokeColorResource(R.color.primary)
+        }
+    }
+
+    private fun showSecurityQuestionSetupDialog() {
+        val dialogView = layoutInflater.inflate(R.layout.dialog_security_setup, null)
+        val etQuestion = dialogView.findViewById<android.widget.EditText>(R.id.etSecurityQuestion)
+        val etAnswer = dialogView.findViewById<android.widget.EditText>(R.id.etSecurityAnswer)
+
+        val currentQuestion = preferences.getSecurityQuestion()
+        if (currentQuestion != null) {
+            etQuestion.setText(currentQuestion)
+        }
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("❓ Atur Pertanyaan Pemulihan")
+            .setView(dialogView)
+            .setPositiveButton("Simpan") { _, _ ->
+                val q = etQuestion.text?.toString()?.trim() ?: ""
+                val a = etAnswer.text?.toString()?.trim() ?: ""
+                if (q.isNotEmpty() && a.isNotEmpty()) {
+                    preferences.saveSecurityQuestion(q, a)
+                    updateSecurityQuestionStatus()
+                    Toast.makeText(this, "Pertanyaan pemulihan berhasil disimpan!", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "Pertanyaan dan jawaban tidak boleh kosong", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
     }
 
     private fun showTimeoutDialog(appInfo: AppInfo) {

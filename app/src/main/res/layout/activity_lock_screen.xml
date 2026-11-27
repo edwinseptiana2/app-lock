@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/lock_background">
@@ -171,6 +172,36 @@
                     android:text="⌫" />
 
             </GridLayout>
+
+            <!-- Tombol Biometrik & Lupa PIN -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:layout_marginTop="12dp">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnFingerprint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Sidik Jari"
+                    android:textColor="#90CAF9"
+                    android:textSize="12sp"
+                    app:icon="@drawable/ic_shield"
+                    app:iconTint="#90CAF9"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:visibility="gone" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnForgotPassword"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Lupa PIN?"
+                    android:textColor="#B0BEC5"
+                    android:textSize="12sp"
+                    style="@style/Widget.Material3.Button.TextButton" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- ===== Pattern Layout ===== -->
@@ -197,14 +228,42 @@
                 android:layout_height="280dp"
                 android:layout_marginTop="32dp" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnCancelPattern"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Batal"
-                android:textColor="#B0BEC5"
-                android:layout_marginTop="16dp"
-                style="@style/Widget.Material3.Button.TextButton" />
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:layout_marginTop="16dp">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnFingerprintPattern"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Sidik Jari"
+                    android:textColor="#90CAF9"
+                    android:textSize="12sp"
+                    app:icon="@drawable/ic_shield"
+                    app:iconTint="#90CAF9"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:visibility="gone" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnCancelPattern"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Batal"
+                    android:textColor="#B0BEC5"
+                    style="@style/Widget.Material3.Button.TextButton" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnForgotPasswordPattern"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Lupa Pola?"
+                    android:textColor="#B0BEC5"
+                    android:textSize="12sp"
+                    style="@style/Widget.Material3.Button.TextButton" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

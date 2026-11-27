@@ -123,4 +123,38 @@ class AppLockPreferences(context: Context) {
     }
 
     fun getParentTargetPin(): String = prefs.getString("parent_target_pin", "") ?: ""
+
+    // ==================== Pertanyaan Keamanan (Recovery) ====================
+
+    fun saveSecurityQuestion(question: String, answer: String) {
+        prefs.edit()
+            .putString("security_question", question)
+            .putString("security_answer", answer.trim().lowercase())
+            .apply()
+    }
+
+    fun getSecurityQuestion(): String? = prefs.getString("security_question", null)
+
+    fun checkSecurityAnswer(inputAnswer: String): Boolean {
+        val saved = prefs.getString("security_answer", null) ?: return false
+        return saved.equals(inputAnswer.trim().lowercase(), ignoreCase = true)
+    }
+
+    fun isSecurityQuestionSet(): Boolean = getSecurityQuestion() != null
+
+    // ==================== Biometric (Sidik Jari) ====================
+
+    fun setBiometricEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("biometric_enabled", enabled).apply()
+    }
+
+    fun isBiometricEnabled(): Boolean = prefs.getBoolean("biometric_enabled", false)
+
+    // ==================== Kamera Penyusup (Intruder Selfie) ====================
+
+    fun setIntruderSelfieEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("intruder_selfie_enabled", enabled).apply()
+    }
+
+    fun isIntruderSelfieEnabled(): Boolean = prefs.getBoolean("intruder_selfie_enabled", false)
 }

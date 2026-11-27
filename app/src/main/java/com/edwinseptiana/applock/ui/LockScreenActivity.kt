@@ -4,14 +4,24 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.view.LayoutInflater
+import android.view.View
 import android.view.animation.AnimationUtils
+import android.widget.EditText
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
 import com.edwinseptiana.applock.R
 import com.edwinseptiana.applock.data.AppLockPreferences
 import com.edwinseptiana.applock.data.AppLockSession
 import com.edwinseptiana.applock.databinding.ActivityLockScreenBinding
+import com.edwinseptiana.applock.util.IntruderCaptureHelper
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.util.concurrent.Executor
 
 /**
  * Activity layar kunci yang ditampilkan saat pengguna mencoba membuka
@@ -34,6 +44,10 @@ class LockScreenActivity : AppCompatActivity() {
     private val maxAttempts = 5
     private var isPatternMode = false
 
+    private lateinit var executor: Executor
+    private lateinit var biometricPrompt: BiometricPrompt
+    private lateinit var promptInfo: BiometricPrompt.PromptInfo
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityLockScreenBinding.inflate(layoutInflater)
@@ -55,6 +69,7 @@ class LockScreenActivity : AppCompatActivity() {
         })
 
         isPatternMode = preferences.getLockType() == "pattern"
+        setupBiometric()
         setupUI()
     }
 
@@ -71,7 +86,42 @@ class LockScreenActivity : AppCompatActivity() {
         currentPin.clear()
         failedAttempts = 0
         isPatternMode = preferences.getLockType() == "pattern"
+        setupBiometric()
         setupUI()
+    }
+
+    private fun setupBiometric() {
+        executor = ContextCompat.getMainExecutor(this)
+        biometricPrompt = BiometricPrompt(this, executor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                super.onAuthenticationSucceeded(result)
+                onUnlockSuccess()
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                super.onAuthenticationError(errorCode, errString)
+                // Jika user batal menempelkan sidik jari, tetap di layar PIN
+            }
+
+            override fun onAuthenticationFailed() {
+                super.onAuthenticationFailed()
+                onUnlockFailed()
+            }
+        })
+
+        promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Buka dengan Sidik Jari")
+            .setSubtitle("Sentuh sensor sidik jari untuk membuka")
+            .setNegativeButtonText("Gunakan ${if (isPatternMode) "Pola" else "PIN"}")
+            .build()
+    }
+
+    private fun tryAuthenticateBiometric() {
+        val biometricManager = BiometricManager.from(this)
+        val canAuth = biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.BIOMETRIC_WEAK)
+        if (canAuth == BiometricManager.BIOMETRIC_SUCCESS && preferences.isBiometricEnabled()) {
+            biometricPrompt.authenticate(promptInfo)
+        }
     }
 
     private fun setupUI() {
@@ -134,6 +184,23 @@ class LockScreenActivity : AppCompatActivity() {
         binding.btnCancel.setOnClickListener {
             goHome()
         }
+
+        binding.btnForgotPassword.setOnClickListener {
+            showForgotPasswordDialog()
+        }
+
+        val biometricManager = BiometricManager.from(this)
+        val canAuth = biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.BIOMETRIC_WEAK)
+        if (canAuth == BiometricManager.BIOMETRIC_SUCCESS && preferences.isBiometricEnabled()) {
+            binding.btnFingerprint.visibility = View.VISIBLE
+            binding.btnFingerprint.setOnClickListener {
+                tryAuthenticateBiometric()
+            }
+            // Otomatis tawarkan sidik jari saat pertama muncul
+            tryAuthenticateBiometric()
+        } else {
+            binding.btnFingerprint.visibility = View.GONE
+        }
     }
 
     private fun setupPatternMode() {
@@ -153,6 +220,22 @@ class LockScreenActivity : AppCompatActivity() {
 
         binding.btnCancelPattern.setOnClickListener {
             goHome()
+        }
+
+        binding.btnForgotPasswordPattern.setOnClickListener {
+            showForgotPasswordDialog()
+        }
+
+        val biometricManager = BiometricManager.from(this)
+        val canAuth = biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.BIOMETRIC_WEAK)
+        if (canAuth == BiometricManager.BIOMETRIC_SUCCESS && preferences.isBiometricEnabled()) {
+            binding.btnFingerprintPattern.visibility = View.VISIBLE
+            binding.btnFingerprintPattern.setOnClickListener {
+                tryAuthenticateBiometric()
+            }
+            tryAuthenticateBiometric()
+        } else {
+            binding.btnFingerprintPattern.visibility = View.GONE
         }
     }
 
@@ -210,6 +293,12 @@ class LockScreenActivity : AppCompatActivity() {
             binding.layoutPinDots.startAnimation(shake)
         }
 
+        // Pemicu Foto Penyusup jika fitur aktif dan salah minimal 2 kali
+        if (preferences.isIntruderSelfieEnabled() && failedAttempts >= 2) {
+            val appLabel = if (isSelfVerify) "AppLock" else binding.tvLockedAppName.text.toString()
+            IntruderCaptureHelper.captureFrontPhoto(this, appLabel)
+        }
+
         if (failedAttempts >= maxAttempts) {
             Toast.makeText(this, "Terlalu banyak percobaan! Coba lagi nanti.", Toast.LENGTH_LONG).show()
             binding.root.postDelayed({ goHome() }, 1500)
@@ -221,6 +310,40 @@ class LockScreenActivity : AppCompatActivity() {
                 binding.tvPrompt.text = "PIN salah! Sisa $remaining percobaan"
             }
         }
+    }
+
+    private fun showForgotPasswordDialog() {
+        if (!preferences.isSecurityQuestionSet()) {
+            Toast.makeText(
+                this,
+                "Pertanyaan keamanan belum diatur. Silakan atur di menu utama AppLock.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        val question = preferences.getSecurityQuestion()
+        val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_security_recovery, null)
+        val tvQuestion = dialogView.findViewById<TextView>(R.id.tvRecoveryQuestion)
+        val etAnswer = dialogView.findViewById<EditText>(R.id.etRecoveryAnswer)
+
+        tvQuestion.text = question
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("🔓 Pemulihan PIN / Pola")
+            .setView(dialogView)
+            .setPositiveButton("Verifikasi") { _, _ ->
+                val answer = etAnswer.text?.toString() ?: ""
+                if (preferences.checkSecurityAnswer(answer)) {
+                    Toast.makeText(this, "Jawaban benar! Akses dibuka.", Toast.LENGTH_SHORT).show()
+                    onUnlockSuccess()
+                } else {
+                    Toast.makeText(this, "Jawaban salah!", Toast.LENGTH_SHORT).show()
+                    onUnlockFailed()
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
     }
 
     private fun goHome() {

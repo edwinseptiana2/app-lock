@@ -335,6 +335,70 @@
                     android:layout_marginTop="4dp"
                     app:cornerRadius="8dp"
                     style="@style/Widget.Material3.Button.TextButton" />
+
+                <!-- Divider -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="#E2E8F0"
+                    android:layout_marginVertical="8dp" />
+
+                <!-- Switch Biometrik (Sidik Jari) -->
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchBiometric"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="👆 Buka Kunci dengan Sidik Jari"
+                    android:textSize="14sp"
+                    android:textColor="@color/text_primary" />
+
+                <!-- Switch Kamera Penyusup (Intruder Selfie) -->
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchIntruderSelfie"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="📸 Foto Penyusup (Intruder Selfie)"
+                    android:textSize="14sp"
+                    android:textColor="@color/text_primary"
+                    android:layout_marginTop="4dp" />
+
+                <LinearLayout
+                    android:id="@+id/layoutIntruderGallery"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:visibility="gone"
+                    android:layout_marginTop="4dp">
+
+                    <TextView
+                        android:id="@+id/tvIntruderCount"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Foto tertangkap: 0"
+                        android:textSize="12sp"
+                        android:textColor="@color/text_secondary" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnViewIntruders"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Lihat Foto"
+                        android:textSize="12sp"
+                        style="@style/Widget.Material3.Button.TonalButton" />
+                </LinearLayout>
+
+                <!-- Tombol Atur Pertanyaan Keamanan -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSecurityQuestion"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="❓ Atur Pertanyaan Keamanan (Lupa PIN)"
+                    android:textSize="13sp"
+                    android:layout_marginTop="8dp"
+                    app:cornerRadius="8dp"
+                    style="@style/Widget.Material3.Button.OutlinedButton" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
