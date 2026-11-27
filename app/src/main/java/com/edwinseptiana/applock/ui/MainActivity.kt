@@ -427,9 +427,22 @@ class MainActivity : AppCompatActivity() {
         if (isActive) {
             binding.btnDeviceAdmin.text = "✅ Proteksi Anti-Copot Aktif (Device Admin)"
             binding.btnDeviceAdmin.setIconResource(R.drawable.ic_shield)
+            binding.btnDeviceAdmin.setStrokeColorResource(R.color.success)
         } else {
             binding.btnDeviceAdmin.text = "🛡️ Aktifkan Proteksi Anti-Copot (Admin)"
             binding.btnDeviceAdmin.setIconResource(R.drawable.ic_shield)
+            binding.btnDeviceAdmin.setStrokeColorResource(R.color.primary)
+        }
+
+        // Cek status kunci Pengaturan & Play Store
+        val isSettingsLocked = preferences.isAppLocked("com.android.settings")
+        val isPlayStoreLocked = preferences.isAppLocked("com.android.vending")
+        if (isSettingsLocked && isPlayStoreLocked) {
+            binding.btnLockSettings.text = "✅ Setelan & Play Store Terkunci"
+            binding.btnLockSettings.setStrokeColorResource(R.color.success)
+        } else {
+            binding.btnLockSettings.text = "🔒 Kunci Setelan & Play Store"
+            binding.btnLockSettings.setStrokeColorResource(R.color.primary)
         }
     }
 
@@ -437,19 +450,36 @@ class MainActivity : AppCompatActivity() {
         val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         val isActive = dpm.isAdminActive(adminComponent)
         if (!isActive) {
-            val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
-                putExtra(
-                    DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                    "Mencegah pencopotan pemasangan (uninstall) aplikasi App Lock oleh anak."
+            MaterialAlertDialogBuilder(this)
+                .setTitle("🛡️ Aktifkan Proteksi Anti-Copot?")
+                .setMessage(
+                    "Fitur ini menjadikan AppLock sebagai 'Pengelola Perangkat' (Device Admin).\n\n" +
+                    "📌 Manfaat:\n" +
+                    "• Mencegah anak langsung mencopot pemasangan (uninstall) aplikasi dari beranda atau Play Store.\n" +
+                    "• Untuk menghapus aplikasi, harus dinonaktifkan dulu dari dalam menu ini dengan memasukkan PIN.\n\n" +
+                    "Klik 'Lanjutkan' lalu tekan tombol 'Aktifkan aplikasi admin perangkat ini' di layar setelan HP."
                 )
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
+                .setPositiveButton("Lanjutkan") { _, _ ->
+                    try {
+                        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                            putExtra(
+                                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                "Mencegah anak mencopot pemasangan aplikasi AppLock sembarangan."
+                            )
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                    } catch (e: Exception) {
+                        Toast.makeText(this, "Tidak dapat membuka menu Device Admin: ${e.message}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .setNegativeButton("Batal", null)
+                .show()
         } else {
             MaterialAlertDialogBuilder(this)
                 .setTitle("Nonaktifkan Proteksi Anti-Copot?")
-                .setMessage("Jika dinonaktifkan, aplikasi AppLock dapat dicopot pemasangannya (uninstalled) oleh anak.")
+                .setMessage("Jika dinonaktifkan, aplikasi AppLock dapat dicopot pemasangannya (uninstalled) oleh anak tanpa perlindungan.")
                 .setPositiveButton("Nonaktifkan") { _, _ ->
                     dpm.removeActiveAdmin(adminComponent)
                     updateDeviceAdminStatus()
@@ -470,30 +500,56 @@ class MainActivity : AppCompatActivity() {
             }
         }
         loadInstalledApps()
+        updateDeviceAdminStatus()
         Toast.makeText(
             this,
-            "Aplikasi Setelan (Pengaturan) & Play Store telah dikunci untuk mencegah perubahan izin!",
+            "Aplikasi Setelan (Pengaturan) & Play Store telah dikunci! Anak tidak bisa mematikan izin atau menghapus data aplikasi.",
             Toast.LENGTH_LONG
         ).show()
     }
 
     private fun openSpecialAccessSettings() {
-        try {
-            val intent = Intent("android.settings.MANAGE_SPECIAL_APP_ACCESS_SETTINGS").apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
-        } catch (_: Exception) {
-            try {
-                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = Uri.parse("package:$packageName")
+        MaterialAlertDialogBuilder(this)
+            .setTitle("⚙️ Menu Akses Aplikasi Khusus")
+            .setMessage(
+                "Menu ini berguna untuk memastikan aplikasi AppLock tidak dimatikan oleh sistem penghemat baterai HP.\n\n" +
+                "Langkah yang disarankan di menu sistem:\n" +
+                "1. Pilih 'Optimalkan penggunaan baterai' -> Ubah ke 'Tidak dioptimalkan' / 'Jangan batasi'.\n" +
+                "2. Pastikan 'Tampilkan di atas aplikasi lain' aktif untuk AppLock.\n" +
+                "3. Pastikan 'Akses Data Penggunaan' aktif untuk AppLock.\n\n" +
+                "Klik 'Buka Setelan' untuk membuka menu khusus HP Anda."
+            )
+            .setPositiveButton("Buka Setelan") { _, _ ->
+                // 1. Coba buka halaman Special Access langsung
+                val directIntent = Intent("android.settings.MANAGE_SPECIAL_APP_ACCESS_SETTINGS").apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
-                startActivity(intent)
-            } catch (_: Exception) {
-                Toast.makeText(this, "Buka Pengaturan HP > Akses Aplikasi Khusus", Toast.LENGTH_SHORT).show()
+                try {
+                    startActivity(directIntent)
+                } catch (_: Exception) {
+                    // 2. Fallback: Buka Info Aplikasi AppLock di Pengaturan (Baterai & Izin)
+                    try {
+                        val appDetailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.parse("package:$packageName")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(appDetailsIntent)
+                        Toast.makeText(this, "Buka menu Baterai / Izin untuk AppLock", Toast.LENGTH_LONG).show()
+                    } catch (_: Exception) {
+                        // 3. Fallback terakhir: Buka Pengaturan Umum
+                        try {
+                            val generalSettings = Intent(Settings.ACTION_SETTINGS).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(generalSettings)
+                        } catch (_: Exception) {
+                            Toast.makeText(this, "Silakan buka Pengaturan HP > Aplikasi > Akses Khusus", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
             }
-        }
+            .setNegativeButton("Tutup", null)
+            .show()
     }
 
     private fun updateRemoteScreenStatus() {
