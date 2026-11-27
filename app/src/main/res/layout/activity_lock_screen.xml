@@ -60,28 +60,42 @@
                     android:id="@+id/dot1"
                     android:layout_width="16dp"
                     android:layout_height="16dp"
-                    android:layout_margin="12dp"
+                    android:layout_margin="8dp"
                     android:background="@drawable/dot_empty" />
 
                 <View
                     android:id="@+id/dot2"
                     android:layout_width="16dp"
                     android:layout_height="16dp"
-                    android:layout_margin="12dp"
+                    android:layout_margin="8dp"
                     android:background="@drawable/dot_empty" />
 
                 <View
                     android:id="@+id/dot3"
                     android:layout_width="16dp"
                     android:layout_height="16dp"
-                    android:layout_margin="12dp"
+                    android:layout_margin="8dp"
                     android:background="@drawable/dot_empty" />
 
                 <View
                     android:id="@+id/dot4"
                     android:layout_width="16dp"
                     android:layout_height="16dp"
-                    android:layout_margin="12dp"
+                    android:layout_margin="8dp"
+                    android:background="@drawable/dot_empty" />
+
+                <View
+                    android:id="@+id/dot5"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_margin="8dp"
+                    android:background="@drawable/dot_empty" />
+
+                <View
+                    android:id="@+id/dot6"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_margin="8dp"
                     android:background="@drawable/dot_empty" />
             </LinearLayout>
 

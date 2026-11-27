@@ -18,7 +18,7 @@ class SetupPinActivity : AppCompatActivity() {
     private var currentPin = StringBuilder()
     private var firstPin = ""
     private var isConfirmStep = false
-    private val maxPinLength = 4
+    private val maxPinLength = 6
 
     // Pattern mode
     private var isPatternMode = false
@@ -61,7 +61,7 @@ class SetupPinActivity : AppCompatActivity() {
     }
 
     private fun setupPinMode() {
-        binding.tvSetupPrompt.text = "Masukkan PIN baru (4 digit)"
+        binding.tvSetupPrompt.text = "Masukkan PIN baru (6 digit)"
 
         val buttons = listOf(
             binding.btnSetup0, binding.btnSetup1, binding.btnSetup2, binding.btnSetup3,
@@ -148,7 +148,14 @@ class SetupPinActivity : AppCompatActivity() {
     }
 
     private fun updateSetupDots() {
-        val dots = listOf(binding.dotSetup1, binding.dotSetup2, binding.dotSetup3, binding.dotSetup4)
+        val dots = listOf(
+            binding.dotSetup1,
+            binding.dotSetup2,
+            binding.dotSetup3,
+            binding.dotSetup4,
+            binding.dotSetup5,
+            binding.dotSetup6
+        )
         dots.forEachIndexed { index, view ->
             if (index < currentPin.length) {
                 view.setBackgroundResource(com.edwinseptiana.applock.R.drawable.dot_filled)
@@ -163,7 +170,7 @@ class SetupPinActivity : AppCompatActivity() {
         firstPin = ""
         isConfirmStep = false
         updateSetupDots()
-        binding.tvSetupPrompt.text = "Masukkan PIN baru (4 digit)"
+        binding.tvSetupPrompt.text = "Masukkan PIN baru (6 digit)"
     }
 
     private fun resetPatternInput() {

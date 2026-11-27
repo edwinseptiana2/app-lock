@@ -29,7 +29,7 @@ class LockScreenActivity : AppCompatActivity() {
     private var targetPackage: String = ""
     private var isSelfVerify = false
     private var currentPin = StringBuilder()
-    private val maxPinLength = 4
+    private val maxPinLength = 6
     private var failedAttempts = 0
     private val maxAttempts = 5
     private var isPatternMode = false
@@ -157,7 +157,14 @@ class LockScreenActivity : AppCompatActivity() {
     }
 
     private fun updatePinDots() {
-        val dots = listOf(binding.dot1, binding.dot2, binding.dot3, binding.dot4)
+        val dots = listOf(
+            binding.dot1,
+            binding.dot2,
+            binding.dot3,
+            binding.dot4,
+            binding.dot5,
+            binding.dot6
+        )
         dots.forEachIndexed { index, view ->
             if (index < currentPin.length) {
                 view.setBackgroundResource(R.drawable.dot_filled)
