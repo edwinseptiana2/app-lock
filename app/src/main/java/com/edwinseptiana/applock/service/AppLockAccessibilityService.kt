@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import com.edwinseptiana.applock.data.AppLockPreferences
 import com.edwinseptiana.applock.data.AppLockSession
@@ -17,6 +18,10 @@ import com.edwinseptiana.applock.util.AppLockHelper
  * dan mengunci ulang aplikasi berdasarkan batas waktu (misal: 30 menit).
  */
 class AppLockAccessibilityService : AccessibilityService() {
+
+    companion object {
+        private const val TAG = "AppLockAccessibility"
+    }
 
     private lateinit var preferences: AppLockPreferences
     private var lastPackage: String = ""
@@ -88,17 +93,21 @@ class AppLockAccessibilityService : AccessibilityService() {
         // Abaikan pengecekan lock screen untuk aplikasi AppLock sendiri (dikelola oleh MainActivity & selfVerifyLauncher)
         if (packageNameStr == packageName) return
 
-        // Jika proteksi tidak aktif atau PIN/pola belum diatur, abaikan
-        if (!preferences.isServiceEnabled() || (!preferences.isPinSet() && !preferences.isPatternSet())) {
-            return
-        }
-
         checkAndLockApp(packageNameStr)
     }
 
     private fun checkAndLockApp(targetPackage: String) {
+        val hasPinOrPattern = preferences.isPinSet() || preferences.isPatternSet()
+        if (!hasPinOrPattern) return
+
+        val isLocked = preferences.isAppLocked(targetPackage)
+        if (!isLocked) return
+
         val timeoutMinutes = preferences.getAppTimeout(targetPackage)
-        if (preferences.isAppLocked(targetPackage) && !AppLockSession.isAppUnlocked(targetPackage, timeoutMinutes)) {
+        val isUnlocked = AppLockSession.isAppUnlocked(targetPackage, timeoutMinutes)
+        Log.d(TAG, "checkAndLockApp pkg=$targetPackage, isLocked=$isLocked, timeout=$timeoutMinutes, isUnlocked=$isUnlocked")
+
+        if (!isUnlocked) {
             AppLockHelper.showLockScreen(this, targetPackage)
         }
     }

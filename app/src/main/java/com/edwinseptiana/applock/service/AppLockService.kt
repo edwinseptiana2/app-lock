@@ -136,10 +136,6 @@ class AppLockService : Service() {
     private fun startMonitoring() {
         stopMonitoring()
 
-        if (isAccessibilityServiceEnabled()) {
-            return
-        }
-
         timer = Timer()
         timer?.scheduleAtFixedRate(object : TimerTask() {
             override fun run() {
