@@ -21,6 +21,13 @@ class AppLockAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "AppLockAccessibility"
+        private val SYSTEM_PACKAGES = setOf(
+            "com.android.systemui",
+            "android",
+            "com.google.android.inputmethod.latin",
+            "com.touchtype.swiftkey",
+            "com.samsung.android.honeyboard"
+        )
     }
 
     private lateinit var preferences: AppLockPreferences
@@ -71,11 +78,29 @@ class AppLockAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        if (event == null) return
+
+        val eventType = event.eventType
+        if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             return
         }
 
-        val packageNameStr = event.packageName?.toString() ?: return
+        var packageNameStr = event.packageName?.toString()
+        if (packageNameStr.isNullOrEmpty()) {
+            packageNameStr = try {
+                rootInActiveWindow?.packageName?.toString()
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        if (packageNameStr.isNullOrEmpty()) return
+
+        // Abaikan paket sistem (SystemUI, Keyboard, Android Framework) agar tidak mengacaukan sesi
+        if (SYSTEM_PACKAGES.contains(packageNameStr) || packageNameStr.contains("inputmethod")) {
+            return
+        }
 
         // Jika user beralih dari aplikasi sebelumnya ke aplikasi lain
         if (lastPackage.isNotEmpty() && lastPackage != packageNameStr) {
@@ -114,7 +139,7 @@ class AppLockAccessibilityService : AccessibilityService() {
 
     private fun checkCurrentAppTimeout() {
         if (lastPackage.isNotEmpty() && lastPackage != packageName) {
-            if (preferences.isServiceEnabled() && preferences.isAppLocked(lastPackage)) {
+            if (preferences.isAppLocked(lastPackage)) {
                 val timeoutMinutes = preferences.getAppTimeout(lastPackage)
                 if (timeoutMinutes > 0 && !AppLockSession.isAppUnlocked(lastPackage, timeoutMinutes)) {
                     AppLockHelper.showLockScreen(this, lastPackage)

@@ -1,6 +1,7 @@
 package com.edwinseptiana.applock.ui
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -57,6 +58,13 @@ class LockScreenActivity : AppCompatActivity() {
         targetPackage = intent.getStringExtra(EXTRA_PACKAGE_NAME) ?: ""
         isSelfVerify = intent.getBooleanExtra(EXTRA_IS_SELF_VERIFY, false)
 
+        dismissFullScreenNotification()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
+
         if (targetPackage.isEmpty() && !isSelfVerify) {
             finish()
             return
@@ -83,6 +91,7 @@ class LockScreenActivity : AppCompatActivity() {
             return
         }
         targetPackage = newTarget
+        dismissFullScreenNotification()
         currentPin.clear()
         failedAttempts = 0
         isPatternMode = preferences.getLockType() == "pattern"
@@ -358,5 +367,12 @@ class LockScreenActivity : AppCompatActivity() {
             startActivity(homeIntent)
             finish()
         }
+    }
+
+    private fun dismissFullScreenNotification() {
+        try {
+            val notificationManager = getSystemService(android.app.NotificationManager::class.java)
+            notificationManager?.cancel(com.edwinseptiana.applock.util.AppLockHelper.NOTIFICATION_ID_FULLSCREEN)
+        } catch (_: Exception) {}
     }
 }

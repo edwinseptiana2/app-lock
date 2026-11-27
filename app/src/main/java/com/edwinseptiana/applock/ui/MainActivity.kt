@@ -118,6 +118,13 @@ class MainActivity : AppCompatActivity() {
             onLockToggle = { appInfo, isLocked ->
                 if (isLocked) {
                     preferences.addLockedApp(appInfo.packageName)
+                    if (!preferences.isServiceEnabled()) {
+                        if (hasOverlayPermission() && (hasUsageStatsPermission() || isAccessibilityServiceEnabled())) {
+                            startAppLockService()
+                        } else {
+                            binding.switchService.isChecked = true
+                        }
+                    }
                 } else {
                     preferences.removeLockedApp(appInfo.packageName)
                 }

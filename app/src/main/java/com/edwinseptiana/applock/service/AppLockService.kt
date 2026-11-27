@@ -152,6 +152,11 @@ class AppLockService : Service() {
     private fun checkForegroundApp() {
         val foregroundApp = getForegroundApp() ?: return
 
+        // Abaikan paket sistem (SystemUI, Keyboard, Android Framework)
+        if (foregroundApp == "com.android.systemui" || foregroundApp == "android" || foregroundApp.contains("inputmethod")) {
+            return
+        }
+
         if (lastForegroundApp.isNotEmpty() && lastForegroundApp != foregroundApp) {
             if (lastForegroundApp == packageName) {
                 AppLockSession.setSelfUnlocked(false)
@@ -165,9 +170,8 @@ class AppLockService : Service() {
 
         if (foregroundApp == packageName) return
 
-        if (!preferences.isServiceEnabled() || (!preferences.isPinSet() && !preferences.isPatternSet())) {
-            return
-        }
+        val hasPinOrPattern = preferences.isPinSet() || preferences.isPatternSet()
+        if (!hasPinOrPattern) return
 
         val timeoutMinutes = preferences.getAppTimeout(foregroundApp)
         if (preferences.isAppLocked(foregroundApp) && !AppLockSession.isAppUnlocked(foregroundApp, timeoutMinutes)) {
@@ -178,7 +182,7 @@ class AppLockService : Service() {
     private fun getForegroundApp(): String? {
         val usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val endTime = System.currentTimeMillis()
-        val beginTime = endTime - 1000 * 5
+        val beginTime = endTime - 1000 * 10
 
         val usageEvents = usageStatsManager.queryEvents(beginTime, endTime)
         var lastEvent: UsageEvents.Event? = null
@@ -186,7 +190,9 @@ class AppLockService : Service() {
         while (usageEvents.hasNextEvent()) {
             val event = UsageEvents.Event()
             usageEvents.getNextEvent(event)
-            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED || event.eventType == 1) {
+            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                event.eventType == 1 ||
+                event.eventType == 2) {
                 lastEvent = event
             }
         }
@@ -197,7 +203,7 @@ class AppLockService : Service() {
 
         val stats = usageStatsManager.queryUsageStats(
             UsageStatsManager.INTERVAL_DAILY,
-            beginTime,
+            endTime - 1000 * 60 * 60,
             endTime
         )
         return stats?.maxByOrNull { it.lastTimeUsed }?.packageName
