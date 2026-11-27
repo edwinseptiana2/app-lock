@@ -28,41 +28,60 @@ object AppLockHelper {
             putExtra(LockScreenActivity.EXTRA_PACKAGE_NAME, targetPackage)
         }
 
-        val optionsBundle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            try {
-                ActivityOptions.makeBasic().apply {
-                    setPendingIntentBackgroundActivityStartMode(
-                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
-                    )
-                }.toBundle()
-            } catch (e: Throwable) {
-                null
-            }
-        } else {
-            null
-        }
-
+        // 1. Coba langsung dengan context.startActivity (paling responsif dari Service jika ada izin SYSTEM_ALERT_WINDOW)
+        var startedDirectly = false
         try {
-            val pendingIntent = PendingIntent.getActivity(
-                context,
-                100,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            if (optionsBundle != null) {
-                pendingIntent.send(context, 0, intent, null, null, null, optionsBundle)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                try {
+                    val options = ActivityOptions.makeBasic().apply {
+                        setPendingIntentBackgroundActivityStartMode(
+                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                        )
+                    }.toBundle()
+                    context.startActivity(intent, options)
+                    startedDirectly = true
+                } catch (_: Throwable) {
+                    context.startActivity(intent)
+                    startedDirectly = true
+                }
             } else {
-                pendingIntent.send()
+                context.startActivity(intent)
+                startedDirectly = true
             }
         } catch (e: Exception) {
+            Log.w(TAG, "Direct startActivity failed, falling back to PendingIntent: ${e.message}")
+        }
+
+        // 2. Fallback via PendingIntent jika direct start diblokir oleh background start restriction
+        if (!startedDirectly) {
             try {
-                if (optionsBundle != null) {
-                    context.startActivity(intent, optionsBundle)
+                val optionsBundle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    try {
+                        ActivityOptions.makeBasic().apply {
+                            setPendingIntentBackgroundActivityStartMode(
+                                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                            )
+                        }.toBundle()
+                    } catch (_: Throwable) {
+                        null
+                    }
                 } else {
-                    context.startActivity(intent)
+                    null
+                }
+
+                val pendingIntent = PendingIntent.getActivity(
+                    context,
+                    100,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                if (optionsBundle != null) {
+                    pendingIntent.send(context, 0, intent, null, null, null, optionsBundle)
+                } else {
+                    pendingIntent.send()
                 }
             } catch (ex: Exception) {
-                Log.e(TAG, "Error starting LockScreenActivity", ex)
+                Log.e(TAG, "PendingIntent send failed", ex)
             }
         }
 
